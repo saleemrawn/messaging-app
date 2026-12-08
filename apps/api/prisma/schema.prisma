@@ -58,6 +58,11 @@ model Message {
 
 model Conversation {
   id                Int                @id @default(autoincrement())
+  // A group can have any number of members and can be named, renamed, joined
+  // and left. A two-person conversation is never a group.
+  isGroup           Boolean            @default(false)
+  // Groups only; null shows the members' first names instead.
+  name              String?
   messages          Message[]
   userConversations UserConversation[]
   createdAt         DateTime           @default(now())

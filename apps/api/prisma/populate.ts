@@ -14,12 +14,15 @@ import {
   SEED_PASSWORD,
   buildSeed,
   seedAvatarBaseName,
+  type SeedContact,
   type SeedConversation,
+  type SeedGroup,
   type SeedUser,
 } from "./seed-data.ts";
 
 // Wipes every table and fills it with dev data: USER_COUNT users with a
-// conversation between every pair. Run with `npm run seed -w apps/api`.
+// conversation between every pair, a few group conversations, and some
+// contacts each. Run with `npm run seed -w apps/api`.
 
 const USER_COUNT = 21;
 const FAKER_SEED = 2026;
@@ -167,23 +170,91 @@ async function createConversation(
   }
 }
 
+async function createGroup(
+  tx: Tx,
+  { name, memberIndexes, messages, unreadCounts }: SeedGroup,
+  accountIds: number[],
+): Promise<void> {
+  const createdAt = messages[0]?.createdAt ?? new Date();
+  const updatedAt = messages.at(-1)?.createdAt ?? createdAt;
+
+  const group = await tx.conversation.create({
+    data: {
+      isGroup: true,
+      name,
+      createdAt,
+      updatedAt,
+      userConversations: {
+        create: memberIndexes.map((userIndex) => ({
+          userAccountId: accountIdFor(accountIds, userIndex),
+          unreadCount: unreadCounts[userIndex] ?? 0,
+          createdAt,
+          updatedAt,
+        })),
+      },
+    },
+    select: { id: true },
+  });
+
+  for (const message of messages) {
+    await tx.message.create({
+      data: {
+        content: message.content,
+        conversationId: group.id,
+        userAccountId: accountIdFor(accountIds, message.senderIndex),
+        createdAt: message.createdAt,
+        updatedAt: message.createdAt,
+        messageReceipts: {
+          create: message.reads.map(({ userIndex, readAt }) => ({
+            userAccountId: accountIdFor(accountIds, userIndex),
+            readAt,
+          })),
+        },
+      },
+    });
+  }
+}
+
+async function createContacts(
+  tx: Tx,
+  contacts: SeedContact[],
+  accountIds: number[],
+): Promise<void> {
+  await tx.contact.createMany({
+    data: contacts.map(([owner, contact]) => ({
+      userAccountId: accountIdFor(accountIds, owner),
+      contactAccountId: accountIdFor(accountIds, contact),
+    })),
+  });
+}
+
+function sumUnread(
+  items: { unreadCounts: Record<number, number> }[],
+  userIndex: number,
+): number {
+  return items.reduce(
+    (total, { unreadCounts }) => total + (unreadCounts[userIndex] ?? 0),
+    0,
+  );
+}
+
 function printLogins(
   users: SeedUser[],
   conversations: SeedConversation[],
+  groups: SeedGroup[],
   avatarKeys: (string | null)[],
 ) {
   const rows = users.map(({ username, firstName, lastName }, index) => ({
     username,
     name: `${firstName} ${lastName}`,
     avatar: avatarKeys[index]?.slice(AVATAR_KEY_PREFIX.length) ?? "(initials)",
-    unread: conversations.reduce(
-      (total, { unreadCounts }) => total + (unreadCounts[index] ?? 0),
-      0,
-    ),
+    groups: groups.filter(({ memberIndexes }) => memberIndexes.includes(index))
+      .length,
+    unread: sumUnread(conversations, index) + sumUnread(groups, index),
   }));
 
   console.info(
-    `Seeded ${String(users.length)} users and ${String(conversations.length)} conversations.`,
+    `Seeded ${String(users.length)} users, ${String(conversations.length)} conversations and ${String(groups.length)} groups.`,
   );
   console.table(rows);
   console.info(`Password for every user: ${SEED_PASSWORD}`);
@@ -195,7 +266,10 @@ async function main() {
   }
 
   faker.seed(FAKER_SEED);
-  const { users, conversations } = buildSeed(USER_COUNT, new Date());
+  const { users, conversations, groups, contacts } = buildSeed(
+    USER_COUNT,
+    new Date(),
+  );
   const avatarKeys = await resolveSeedAvatarKeys(users.length);
 
   await prisma.$transaction(
@@ -209,12 +283,16 @@ async function main() {
       for (const conversation of conversations) {
         await createConversation(tx, conversation, accountIds);
       }
+      for (const group of groups) {
+        await createGroup(tx, group, accountIds);
+      }
+      await createContacts(tx, contacts, accountIds);
     },
     { timeout: TRANSACTION_TIMEOUT_MS },
   );
 
   await deleteUploadedAvatars();
-  printLogins(users, conversations, avatarKeys);
+  printLogins(users, conversations, groups, avatarKeys);
 }
 
 main()

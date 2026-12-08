@@ -1,6 +1,5 @@
 import type {
   Message,
-  User,
   Conversation,
   UserAccount,
 } from "../../generated/prisma/client.ts";
@@ -8,8 +7,7 @@ import type {
 interface MessageInput {
   conversationId: Conversation["id"];
   content: Message["content"];
-  senderId: User["id"];
-  recipientId: User["id"];
+  senderId: UserAccount["id"];
 }
 
 interface DeleteMessageInput {

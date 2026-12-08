@@ -1,15 +1,16 @@
 import { prisma } from "../lib/prisma.ts";
 import { toAvatarUrl } from "../avatar/avatar-url.ts";
-import { profileSelect, type Profile } from "../user/user-profile.ts";
+import { profileSelect } from "../user/user-profile.ts";
 import type { MessageInput } from "../types/message-types.ts";
 import type {
   ConversationDetail,
+  ConversationParticipant,
   ConversationSummary,
 } from "../types/conversation-types.ts";
 import type {
   Conversation,
   Message,
-  MessageReceipt,
+  Prisma,
   UserAccount,
 } from "../../generated/prisma/client.ts";
 
@@ -30,8 +31,83 @@ interface ListConversationsOptions {
   isArchived: boolean;
 }
 
+// The caller's other current members, by first name. Spread into a
+// conversation's select.
+const otherParticipantsSelect = (userAccountId: UserAccount["id"]) =>
+  ({
+    userConversations: {
+      where: { userAccountId: { not: userAccountId }, deletedAt: null },
+      select: {
+        userAccount: {
+          select: { id: true, user: { select: profileSelect } },
+        },
+      },
+      orderBy: [
+        { userAccount: { user: { firstName: "asc" } } },
+        { userAccount: { user: { lastName: "asc" } } },
+        { userAccountId: "asc" },
+      ],
+    },
+  }) satisfies Prisma.ConversationSelect;
+
+type ParticipantAccount = Prisma.UserAccountGetPayload<{
+  select: { id: true; user: { select: typeof profileSelect } };
+}>;
+
+const toParticipant = async ({
+  id,
+  user,
+}: Pick<ParticipantAccount, "id"> & {
+  user: Pick<
+    ParticipantAccount["user"],
+    "firstName" | "lastName" | "avatarKey"
+  >;
+}): Promise<ConversationParticipant> => ({
+  id,
+  firstName: user.firstName,
+  lastName: user.lastName,
+  avatarUrl: await toAvatarUrl(user.avatarKey),
+});
+
+const toParticipantWithEmail = async (
+  account: ParticipantAccount,
+): Promise<ConversationDetail["participants"][number]> => ({
+  ...(await toParticipant(account)),
+  email: account.user.email,
+});
+
+const summarySelect = (userAccountId: UserAccount["id"]) =>
+  ({
+    unreadCount: true,
+    conversation: {
+      select: {
+        id: true,
+        isGroup: true,
+        name: true,
+        updatedAt: true,
+        messages: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            content: true,
+            createdAt: true,
+            userAccountId: true,
+            userAccount: { select: { user: { select: { firstName: true } } } },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+        ...otherParticipantsSelect(userAccountId),
+      },
+    },
+  }) satisfies Prisma.UserConversationSelect;
+
+type ConversationMembership = Prisma.UserConversationGetPayload<{
+  select: ReturnType<typeof summarySelect>;
+}>;
+
 // Lists the caller's conversations newest first, each with the other
-// participant, the caller's own unread count and only the latest message.
+// participants, the caller's own unread count and only the latest message.
 // Either the active list or the archive, never both. Empty conversations
 // someone else started stay hidden from both until a message arrives.
 const getConversationsByUserAccountId = async (
@@ -46,101 +122,37 @@ const getConversationsByUserAccountId = async (
       deletedAt: null,
       conversation: { deletedAt: null },
     },
-    select: {
-      unreadCount: true,
-      conversation: {
-        select: {
-          id: true,
-          updatedAt: true,
-          messages: {
-            where: { deletedAt: null },
-            select: {
-              id: true,
-              content: true,
-              createdAt: true,
-              userAccountId: true,
-            },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
-          userConversations: {
-            where: { userAccountId: { not: userAccountId } },
-            select: {
-              userAccount: {
-                select: {
-                  id: true,
-                  user: {
-                    select: {
-                      firstName: true,
-                      lastName: true,
-                      avatarKey: true,
-                    },
-                  },
-                },
-              },
-            },
-            take: 1,
-          },
-        },
-      },
-    },
+    select: summarySelect(userAccountId),
     orderBy: { conversation: { updatedAt: "desc" } },
   });
 
   return Promise.all(memberships.map(toConversationSummary));
 };
 
-interface ConversationMembership {
-  unreadCount: number;
-  conversation: {
-    id: number;
-    updatedAt: Date;
-    messages: {
-      id: number;
-      content: string;
-      createdAt: Date;
-      userAccountId: number;
-    }[];
-    userConversations: {
-      userAccount: {
-        id: number;
-        user: Pick<Profile, "firstName" | "lastName" | "avatarKey">;
-      };
-    }[];
-  };
-}
-
 const toConversationSummary = async ({
   unreadCount,
   conversation,
 }: ConversationMembership): Promise<ConversationSummary> => {
   const latestMessage = conversation.messages.at(0);
-  const recipientMembership = conversation.userConversations.at(0);
-
-  if (!recipientMembership) {
-    throw new Error(
-      `Conversation ${String(conversation.id)} has no other participant`,
-    );
-  }
-
-  const { userAccount } = recipientMembership;
 
   return {
     id: conversation.id,
+    isGroup: conversation.isGroup,
+    name: conversation.name,
     updatedAt: conversation.updatedAt,
     unreadCount,
-    recipient: {
-      id: userAccount.id,
-      firstName: userAccount.user.firstName,
-      lastName: userAccount.user.lastName,
-      avatarUrl: await toAvatarUrl(userAccount.user.avatarKey),
-    },
+    participants: await Promise.all(
+      conversation.userConversations.map(({ userAccount }) =>
+        toParticipant(userAccount),
+      ),
+    ),
     latestMessage: latestMessage
       ? {
           id: latestMessage.id,
           content: latestMessage.content,
           createdAt: latestMessage.createdAt,
           senderId: latestMessage.userAccountId,
+          senderFirstName: latestMessage.userAccount.user.firstName,
         }
       : null,
   };
@@ -177,6 +189,37 @@ const isConversationMember = async (
   return count > 0;
 };
 
+const detailSelect = (userAccountId: UserAccount["id"]) =>
+  ({
+    id: true,
+    isGroup: true,
+    name: true,
+    updatedAt: true,
+    messages: {
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        content: true,
+        createdAt: true,
+        userAccount: {
+          select: {
+            id: true,
+            user: {
+              select: { firstName: true, lastName: true, avatarKey: true },
+            },
+          },
+        },
+        messageReceipts: { select: { userAccountId: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    },
+    ...otherParticipantsSelect(userAccountId),
+  }) satisfies Prisma.ConversationSelect;
+
+type ConversationWithMessages = Prisma.ConversationGetPayload<{
+  select: ReturnType<typeof detailSelect>;
+}>;
+
 // The conversation as the caller sees it, or null when it doesn't exist, is
 // deleted, or the caller isn't a participant.
 const getConversationById = async (
@@ -189,98 +232,46 @@ const getConversationById = async (
       deletedAt: null,
       userConversations: { some: { userAccountId, deletedAt: null } },
     },
-    select: {
-      id: true,
-      updatedAt: true,
-      messages: {
-        where: { deletedAt: null },
-        select: {
-          id: true,
-          content: true,
-          createdAt: true,
-          userAccountId: true,
-          messageReceipts: { select: { userAccountId: true, readAt: true } },
-        },
-        orderBy: { createdAt: "asc" },
-      },
-      userConversations: {
-        where: { userAccountId: { not: userAccountId } },
-        select: {
-          userAccount: {
-            select: {
-              id: true,
-              user: {
-                select: profileSelect,
-              },
-            },
-          },
-        },
-        take: 1,
-      },
-    },
+    select: detailSelect(userAccountId),
   });
 
   return conversation ? toConversationDetail(conversation) : null;
 };
 
-interface ConversationWithMessages {
-  id: number;
-  updatedAt: Date;
-  messages: {
-    id: number;
-    content: string;
-    createdAt: Date;
-    userAccountId: number;
-    messageReceipts: { userAccountId: number; readAt: Date }[];
-  }[];
-  userConversations: {
-    userAccount: {
-      id: number;
-      user: Profile;
-    };
-  }[];
-}
-
 const toConversationDetail = async ({
   id,
+  isGroup,
+  name,
   updatedAt,
   messages,
   userConversations,
-}: ConversationWithMessages): Promise<ConversationDetail> => {
-  const recipientMembership = userConversations.at(0);
-
-  if (!recipientMembership) {
-    throw new Error(`Conversation ${String(id)} has no other participant`);
-  }
-
-  const { userAccount } = recipientMembership;
-
-  return {
-    id,
-    updatedAt,
-    recipient: {
-      id: userAccount.id,
-      firstName: userAccount.user.firstName,
-      lastName: userAccount.user.lastName,
-      email: userAccount.user.email,
-      avatarUrl: await toAvatarUrl(userAccount.user.avatarKey),
-    },
-    messages: messages.map((message) => ({
+}: ConversationWithMessages): Promise<ConversationDetail> => ({
+  id,
+  isGroup,
+  name,
+  updatedAt,
+  participants: await Promise.all(
+    userConversations.map(({ userAccount }) =>
+      toParticipantWithEmail(userAccount),
+    ),
+  ),
+  messages: await Promise.all(
+    messages.map(async (message) => ({
       id: message.id,
       content: message.content,
       createdAt: message.createdAt,
-      senderId: message.userAccountId,
-      // In a two-person conversation the reader is whoever didn't send it.
-      readAt:
-        message.messageReceipts.find(
-          (receipt) => receipt.userAccountId !== message.userAccountId,
-        )?.readAt ?? null,
+      senderId: message.userAccount.id,
+      sender: await toParticipant(message.userAccount),
+      readBy: message.messageReceipts
+        .map((receipt) => receipt.userAccountId)
+        .filter((readerId) => readerId !== message.userAccount.id)
+        .sort((a, b) => a - b),
     })),
-  };
-};
+  ),
+});
 
-// Returns the live conversation between the two accounts, creating it if there
-// isn't one. A new conversation without content stays hidden from the
+// Returns the live two-person conversation between the accounts, creating it
+// if there isn't one. Groups they share don't count. A new conversation without content stays hidden from the
 // recipient until its first message; reusing one reveals it to the caller,
 // who has explicitly chosen to open it.
 const findOrCreateConversation = async ({
@@ -292,6 +283,7 @@ const findOrCreateConversation = async ({
     const existing = await tx.conversation.findFirst({
       where: {
         deletedAt: null,
+        isGroup: false,
         AND: [
           {
             userConversations: {
@@ -380,18 +372,14 @@ const unarchiveConversation = (
 ): Promise<boolean> =>
   updateOwnMembership(conversationId, userAccountId, { archivedAt: null });
 
+// Adds the message, clears the sender's unread count and raises every other
+// current member's. A new message reveals a conversation started empty and
+// brings it back out of anyone's archive.
 const addMessageToConversation = async ({
   conversationId,
   content,
   senderId,
-  recipientId,
 }: AddMessageToConversationParams) => {
-  if (!conversationId) {
-    throw new Error(
-      `Error: expected conversationId of type number, received ${typeof conversationId}`,
-    );
-  }
-
   const conversation = await prisma.conversation.update({
     where: { id: conversationId },
     data: {
@@ -412,11 +400,9 @@ const addMessageToConversation = async ({
             },
           },
           {
-            where: { userAccountId: recipientId },
+            where: { userAccountId: { not: senderId }, deletedAt: null },
             data: {
               unreadCount: { increment: 1 },
-              // A new message reveals a conversation started empty and brings
-              // one back out of the archive.
               isHidden: false,
               archivedAt: null,
             },
@@ -452,7 +438,7 @@ const addMessageReceipts = async ({
   userAccountId,
 }: {
   conversationId: Conversation["id"];
-  userAccountId: MessageReceipt["id"];
+  userAccountId: UserAccount["id"];
 }) => {
   return await prisma.$transaction(async (tx) => {
     const messages = await tx.message.findMany({

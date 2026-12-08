@@ -1,9 +1,17 @@
 import { describe, expect, test } from "vitest";
 import {
+  CONTACTS_PER_USER,
+  MAX_GROUP_MEMBERS,
+  MAX_GROUP_MESSAGES,
   MAX_MESSAGES_PER_CONVERSATION,
+  MIN_GROUP_MEMBERS,
+  MIN_GROUP_MESSAGES,
   UNREAD_PER_USER,
   buildAnchors,
+  buildContacts,
   buildConversation,
+  buildGroup,
+  buildGroups,
   buildPairs,
   buildSeed,
   buildUsers,
@@ -178,6 +186,110 @@ describe("seed data builders", () => {
       expect(read.unreadCounts[0]).toBe(0);
       expect(read.unreadCounts[1]).toBe(0);
     }
+  });
+});
+
+describe("seed group and contact builders", () => {
+  test("buildGroups makes named and unnamed groups of 3 to 6 distinct members", () => {
+    for (let run = 0; run < RUNS; run++) {
+      const groups = buildGroups(21, NOW);
+
+      expect(groups.map((g) => g.name)).toEqual([
+        "Weekend plans",
+        "Book club",
+        "Project Falcon",
+        null,
+      ]);
+      for (const { memberIndexes, messages } of groups) {
+        expect(memberIndexes.length).toBeGreaterThanOrEqual(MIN_GROUP_MEMBERS);
+        expect(memberIndexes.length).toBeLessThanOrEqual(MAX_GROUP_MEMBERS);
+        expect(new Set(memberIndexes).size).toBe(memberIndexes.length);
+        expect(messages.length).toBeGreaterThanOrEqual(MIN_GROUP_MESSAGES);
+        expect(messages.length).toBeLessThanOrEqual(MAX_GROUP_MESSAGES);
+        for (const message of messages) {
+          expect(memberIndexes).toContain(message.senderIndex);
+        }
+        const times = messages.map((m) => m.createdAt.getTime());
+        expect(times).toEqual([...times].sort((a, b) => a - b));
+      }
+    }
+  });
+
+  test("group reads skip the sender and match each member's unread count", () => {
+    for (let run = 0; run < RUNS; run++) {
+      const group = buildGroup(null, [0, 1, 2, 3], NOW, NOW);
+
+      for (const member of group.memberIndexes) {
+        const unread = group.messages.filter(
+          (m) =>
+            m.senderIndex !== member &&
+            !m.reads.some(({ userIndex }) => userIndex === member),
+        );
+        expect(group.unreadCounts[member]).toBe(unread.length);
+      }
+      for (const message of group.messages) {
+        const readers = message.reads.map(({ userIndex }) => userIndex);
+        expect(readers).not.toContain(message.senderIndex);
+        for (const { readAt } of message.reads) {
+          expect(readAt.getTime()).toBeGreaterThanOrEqual(
+            message.createdAt.getTime(),
+          );
+          expect(readAt.getTime()).toBeLessThanOrEqual(NOW.getTime());
+        }
+      }
+    }
+  });
+
+  test("a member has read everything before their own latest message", () => {
+    for (let run = 0; run < RUNS; run++) {
+      const { memberIndexes, messages } = buildGroup(null, [0, 1, 2], NOW, NOW);
+
+      for (const member of memberIndexes) {
+        const lastSent = messages.findLastIndex(
+          (m) => m.senderIndex === member,
+        );
+        // -1 (never sent) would make slice() check all but the last message
+        if (lastSent < 0) continue;
+        messages.slice(0, lastSent).forEach((message) => {
+          if (message.senderIndex === member) return;
+          expect(message.reads.map(({ userIndex }) => userIndex)).toContain(
+            member,
+          );
+        });
+      }
+    }
+  });
+
+  test("buildContacts gives everyone the next users on the circle", () => {
+    const contacts = buildContacts(21);
+
+    expect(contacts).toHaveLength(21 * CONTACTS_PER_USER);
+    expect(contacts).toContainEqual([20, 0]);
+    for (const [owner, contact] of contacts) {
+      expect(contact).not.toBe(owner);
+    }
+    const keys = contacts.map(
+      ([owner, contact]) => `${String(owner)}-${String(contact)}`,
+    );
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test("buildContacts never gives a user themselves in a small seed", () => {
+    expect(buildContacts(3)).toEqual([
+      [0, 1],
+      [0, 2],
+      [1, 2],
+      [1, 0],
+      [2, 0],
+      [2, 1],
+    ]);
+  });
+
+  test("buildSeed includes the groups and contacts", () => {
+    const { groups, contacts } = buildSeed(21, NOW);
+
+    expect(groups).toHaveLength(4);
+    expect(contacts).toHaveLength(21 * CONTACTS_PER_USER);
   });
 });
 

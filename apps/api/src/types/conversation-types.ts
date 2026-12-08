@@ -17,38 +17,50 @@ interface AddMessageToConversationReqParams extends ParamsDictionary {
 interface AddMessageToConversationValidatedReq {
   id: Conversation["id"];
   content: Message["content"];
-  recipientId: UserAccount["id"];
+}
+
+// Another member of the conversation, as the caller sees them.
+interface ConversationParticipant {
+  id: UserAccount["id"];
+  firstName: User["firstName"];
+  lastName: User["lastName"];
+  avatarUrl: AvatarUrl;
 }
 
 interface ConversationSummary {
   id: Conversation["id"];
+  isGroup: Conversation["isGroup"];
+  name: Conversation["name"];
   updatedAt: Conversation["updatedAt"];
   unreadCount: UserConversation["unreadCount"];
-  recipient: {
-    id: UserAccount["id"];
-    firstName: User["firstName"];
-    lastName: User["lastName"];
-    avatarUrl: AvatarUrl;
-  };
+  // Every other current member, by first name. A two-person conversation has
+  // exactly one; a group everyone else has left has none.
+  participants: ConversationParticipant[];
   latestMessage: {
     id: Message["id"];
     content: Message["content"];
     createdAt: Message["createdAt"];
     senderId: UserAccount["id"];
+    // Kept with the message, so a preview still names a member who has left.
+    senderFirstName: User["firstName"];
   } | null;
 }
 
 interface ConversationDetail {
   id: Conversation["id"];
+  isGroup: Conversation["isGroup"];
+  name: Conversation["name"];
   updatedAt: Conversation["updatedAt"];
-  recipient: ConversationSummary["recipient"] & { email: User["email"] };
+  participants: (ConversationParticipant & { email: User["email"] })[];
   messages: {
     id: Message["id"];
     content: Message["content"];
     createdAt: Message["createdAt"];
     senderId: UserAccount["id"];
-    // When the other participant read it; null while unread.
-    readAt: MessageReceipt["readAt"] | null;
+    // Included per message, so senders who have left still render.
+    sender: ConversationParticipant;
+    // Accounts that have read it, never including the sender.
+    readBy: UserAccount["id"][];
   }[];
 }
 
@@ -103,7 +115,49 @@ interface CreateConversationValidatedReq {
   content?: Message["content"];
 }
 
+interface CreateGroupReqBody {
+  memberIds: UserAccount["id"][];
+  name?: Conversation["name"];
+  content?: Message["content"];
+}
+
+interface CreateGroupValidatedReq {
+  memberIds: UserAccount["id"][];
+  // Trimmed; empty means unnamed.
+  name?: string;
+  content?: Message["content"];
+}
+
+interface GroupReqParams extends ParamsDictionary {
+  id: string;
+}
+
+interface RenameGroupReqBody {
+  name: Conversation["name"];
+}
+
+interface RenameGroupValidatedReq {
+  id: Conversation["id"];
+  // Trimmed; null or empty clears the name.
+  name: string | null;
+}
+
+interface AddGroupMembersReqBody {
+  memberIds: UserAccount["id"][];
+}
+
+interface AddGroupMembersValidatedReq {
+  id: Conversation["id"];
+  memberIds: UserAccount["id"][];
+}
+
+interface LeaveGroupValidatedReq {
+  id: Conversation["id"];
+}
+
 type CreateConversationResBody = Pick<Conversation, "id">;
+type CreateGroupResBody = Pick<Conversation, "id">;
+type GroupResBody = Pick<Conversation, "id">;
 type DeleteConversationResBody = Pick<Conversation, "id">;
 type UnarchiveConversationResBody = Pick<Conversation, "id">;
 type AddMessageToConversationResBody = Pick<Conversation, "id">;
@@ -111,6 +165,17 @@ type AddMessageToConversationReqBody = Omit<MessageInput, "conversationId">;
 type AddMessageReceiptsResBody = MessageReceipt[];
 
 export type {
+  ConversationParticipant,
+  CreateGroupReqBody,
+  CreateGroupValidatedReq,
+  CreateGroupResBody,
+  GroupReqParams,
+  GroupResBody,
+  RenameGroupReqBody,
+  RenameGroupValidatedReq,
+  AddGroupMembersReqBody,
+  AddGroupMembersValidatedReq,
+  LeaveGroupValidatedReq,
   AddMessageToConversationReqParams,
   AddMessageToConversationValidatedReq,
   ConversationSummary,

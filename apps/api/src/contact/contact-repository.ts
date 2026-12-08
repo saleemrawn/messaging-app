@@ -78,4 +78,21 @@ const removeContact = async (
   return count > 0;
 };
 
-export { getContacts, addContact, removeContact };
+// Which of the accounts are the caller's current contacts with live accounts.
+const findContactIds = async (
+  userAccountId: UserAccount["id"],
+  contactAccountIds: UserAccount["id"][],
+): Promise<Set<UserAccount["id"]>> => {
+  const contacts = await prisma.contact.findMany({
+    where: {
+      userAccountId,
+      contactAccountId: { in: contactAccountIds },
+      deletedAt: null,
+      contactAccount: { deletedAt: null, user: { deletedAt: null } },
+    },
+    select: { contactAccountId: true },
+  });
+  return new Set(contacts.map((contact) => contact.contactAccountId));
+};
+
+export { getContacts, addContact, removeContact, findContactIds };

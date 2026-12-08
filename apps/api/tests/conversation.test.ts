@@ -23,25 +23,30 @@ beforeEach(async () => {
 });
 
 // Conversation 1 as John (account 1) sees it after sending "Hello" to Aisha
-const helloConversationFromJohn = (readAt: unknown) => ({
+const helloConversationFromJohn = (readBy: unknown) => ({
   success: true,
   data: {
     id: 1,
     updatedAt: isoDateString(),
-    recipient: {
-      id: 2,
-      firstName: "Aisha",
-      lastName: "Doe",
-      email: "aisha.doe01@email.com",
-      avatarUrl: null,
-    },
+    isGroup: false,
+    name: null,
+    participants: [
+      {
+        id: 2,
+        firstName: "Aisha",
+        lastName: "Doe",
+        email: "aisha.doe01@email.com",
+        avatarUrl: null,
+      },
+    ],
     messages: [
       {
         id: 1,
         content: "Hello",
         createdAt: isoDateString(),
         senderId: 1,
-        readAt,
+        sender: senderOf(1),
+        readBy,
       },
     ],
   },
@@ -55,12 +60,17 @@ const aishaConversationList = {
       id: 1,
       updatedAt: "2026-01-01T20:10:00.000Z",
       unreadCount: 0,
-      recipient: { id: 1, firstName: "John", lastName: "Doe", avatarUrl: null },
+      isGroup: false,
+      name: null,
+      participants: [
+        { id: 1, firstName: "John", lastName: "Doe", avatarUrl: null },
+      ],
       latestMessage: {
         id: 2,
         content: "Consectetur adipiscing elit",
         createdAt: "2026-01-01T20:10:00.000Z",
         senderId: 2,
+        senderFirstName: "Aisha",
       },
     },
   ],
@@ -74,34 +84,44 @@ const johnConversationList = {
       id: 2,
       updatedAt: "2026-01-01T21:10:00.000Z",
       unreadCount: 0,
-      recipient: {
-        id: 3,
-        firstName: "Phillipe",
-        lastName: "Doe",
-        avatarUrl: null,
-      },
+      isGroup: false,
+      name: null,
+      participants: [
+        {
+          id: 3,
+          firstName: "Phillipe",
+          lastName: "Doe",
+          avatarUrl: null,
+        },
+      ],
       latestMessage: {
         id: 4,
         content: "Labore et dolore magna aliqua",
         createdAt: "2026-01-01T21:10:00.000Z",
         senderId: 3,
+        senderFirstName: "Phillipe",
       },
     },
     {
       id: 1,
       updatedAt: "2026-01-01T20:10:00.000Z",
       unreadCount: 0,
-      recipient: {
-        id: 2,
-        firstName: "Aisha",
-        lastName: "Doe",
-        avatarUrl: null,
-      },
+      isGroup: false,
+      name: null,
+      participants: [
+        {
+          id: 2,
+          firstName: "Aisha",
+          lastName: "Doe",
+          avatarUrl: null,
+        },
+      ],
       latestMessage: {
         id: 2,
         content: "Consectetur adipiscing elit",
         createdAt: "2026-01-01T20:10:00.000Z",
         senderId: 2,
+        senderFirstName: "Aisha",
       },
     },
   ],
@@ -116,6 +136,19 @@ const listedConversations = (body: unknown) =>
 
 const listedConversation = (body: unknown, id: number) =>
   listedConversations(body).find((conversation) => conversation.id === id);
+
+const FIXTURE_NAMES: Record<number, [string, string]> = {
+  1: ["John", "Doe"],
+  2: ["Aisha", "Doe"],
+  3: ["Phillipe", "Doe"],
+  4: ["Jane", "Doe"],
+};
+
+// A fixture account as a message's sender.
+const senderOf = (id: number) => {
+  const [firstName, lastName] = FIXTURE_NAMES[id] ?? ["", ""];
+  return { id, firstName, lastName, avatarUrl: null };
+};
 
 describe("conversation route", () => {
   describe("authentication", () => {
@@ -233,6 +266,7 @@ describe("conversation route", () => {
           content: "Sed do eiusmod tempor incididunt",
           createdAt: "2026-01-01T21:00:00.000Z",
           senderId: 1,
+          senderFirstName: "John",
         },
       });
     });
@@ -277,7 +311,7 @@ describe("conversation route", () => {
       const agent = await createAuthenticatedAgent();
       await agent
         .post("/api/conversations/1/messages")
-        .send({ content: "Bump", recipientId: 2 })
+        .send({ content: "Bump" })
         .expect(201);
       const res = await agent.get("/api/conversations");
 
@@ -360,27 +394,33 @@ describe("conversation route", () => {
         data: {
           id: 1,
           updatedAt: "2026-01-01T20:10:00.000Z",
-          recipient: {
-            id: 2,
-            firstName: "Aisha",
-            lastName: "Doe",
-            email: "aisha.doe01@email.com",
-            avatarUrl: null,
-          },
+          isGroup: false,
+          name: null,
+          participants: [
+            {
+              id: 2,
+              firstName: "Aisha",
+              lastName: "Doe",
+              email: "aisha.doe01@email.com",
+              avatarUrl: null,
+            },
+          ],
           messages: [
             {
               id: 1,
               content: "Lorem ipsum dolor sit amet",
               createdAt: "2026-01-01T20:00:00.000Z",
               senderId: 1,
-              readAt: null,
+              sender: senderOf(1),
+              readBy: [],
             },
             {
               id: 2,
               content: "Consectetur adipiscing elit",
               createdAt: "2026-01-01T20:10:00.000Z",
               senderId: 2,
-              readAt: null,
+              sender: senderOf(2),
+              readBy: [],
             },
           ],
         },
@@ -397,18 +437,22 @@ describe("conversation route", () => {
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({
         data: {
-          recipient: {
-            id: 1,
-            firstName: "John",
-            lastName: "Doe",
-            email: "john.doe01@email.com",
-            avatarUrl: null,
-          },
+          isGroup: false,
+          name: null,
+          participants: [
+            {
+              id: 1,
+              firstName: "John",
+              lastName: "Doe",
+              email: "john.doe01@email.com",
+              avatarUrl: null,
+            },
+          ],
         },
       });
     });
 
-    test("sets readAt once the other participant has read the message", async () => {
+    test("lists the reader in readBy once the other participant has read it", async () => {
       await populateConversation();
       await populateUserConversation();
       await populateMessage();
@@ -423,8 +467,8 @@ describe("conversation route", () => {
       expect(res.body).toMatchObject({
         data: {
           messages: [
-            { id: 1, senderId: 1, readAt: isoDateString() },
-            { id: 2, senderId: 2, readAt: null },
+            { id: 1, senderId: 1, readBy: [2] },
+            { id: 2, senderId: 2, readBy: [] },
           ],
         },
       });
@@ -517,17 +561,22 @@ describe("conversation route", () => {
             id: 1,
             updatedAt: isoDateString(),
             unreadCount: 1,
-            recipient: {
-              id: 1,
-              firstName: "John",
-              lastName: "Doe",
-              avatarUrl: null,
-            },
+            isGroup: false,
+            name: null,
+            participants: [
+              {
+                id: 1,
+                firstName: "John",
+                lastName: "Doe",
+                avatarUrl: null,
+              },
+            ],
             latestMessage: {
               id: 1,
               content: "Hello, how is it going?",
               createdAt: isoDateString(),
               senderId: 1,
+              senderFirstName: "John",
             },
           },
         ],
@@ -552,12 +601,16 @@ describe("conversation route", () => {
             id: 1,
             updatedAt: isoDateString(),
             unreadCount: 0,
-            recipient: {
-              id: 2,
-              firstName: "Aisha",
-              lastName: "Doe",
-              avatarUrl: null,
-            },
+            isGroup: false,
+            name: null,
+            participants: [
+              {
+                id: 2,
+                firstName: "Aisha",
+                lastName: "Doe",
+                avatarUrl: null,
+              },
+            ],
             latestMessage: null,
           },
         ],
@@ -570,13 +623,17 @@ describe("conversation route", () => {
         data: {
           id: 1,
           updatedAt: isoDateString(),
-          recipient: {
-            id: 2,
-            firstName: "Aisha",
-            lastName: "Doe",
-            email: "aisha.doe01@email.com",
-            avatarUrl: null,
-          },
+          isGroup: false,
+          name: null,
+          participants: [
+            {
+              id: 2,
+              firstName: "Aisha",
+              lastName: "Doe",
+              email: "aisha.doe01@email.com",
+              avatarUrl: null,
+            },
+          ],
           messages: [],
         },
       });
@@ -605,7 +662,7 @@ describe("conversation route", () => {
         .expect(201);
       await john
         .post("/api/conversations/1/messages")
-        .send({ content: "Hi Aisha", recipientId: 2 })
+        .send({ content: "Hi Aisha" })
         .expect(201);
 
       const aisha = createAuthenticatedAgentAs(2);
@@ -618,17 +675,22 @@ describe("conversation route", () => {
             id: 1,
             updatedAt: isoDateString(),
             unreadCount: 1,
-            recipient: {
-              id: 1,
-              firstName: "John",
-              lastName: "Doe",
-              avatarUrl: null,
-            },
+            isGroup: false,
+            name: null,
+            participants: [
+              {
+                id: 1,
+                firstName: "John",
+                lastName: "Doe",
+                avatarUrl: null,
+              },
+            ],
             latestMessage: {
               id: 1,
               content: "Hi Aisha",
               createdAt: isoDateString(),
               senderId: 1,
+              senderFirstName: "John",
             },
           },
         ],
@@ -758,20 +820,25 @@ describe("conversation route", () => {
         data: {
           id: 1,
           updatedAt: isoDateString(),
-          recipient: {
-            id: 2,
-            firstName: "Aisha",
-            lastName: "Doe",
-            email: "aisha.doe01@email.com",
-            avatarUrl: null,
-          },
+          isGroup: false,
+          name: null,
+          participants: [
+            {
+              id: 2,
+              firstName: "Aisha",
+              lastName: "Doe",
+              email: "aisha.doe01@email.com",
+              avatarUrl: null,
+            },
+          ],
           messages: [
             {
               id: 1,
               content: "Hello, how is it going?",
               createdAt: isoDateString(),
               senderId: 1,
-              readAt: null,
+              sender: senderOf(1),
+              readBy: [],
             },
           ],
         },
@@ -978,7 +1045,7 @@ describe("conversation route", () => {
       const aisha = createAuthenticatedAgentAs(2);
       await aisha
         .post("/api/conversations/1/messages")
-        .send({ content: "Are you still there?", recipientId: 1 })
+        .send({ content: "Are you still there?" })
         .expect(201);
 
       const johnList = await john.get("/api/conversations");
@@ -1237,7 +1304,6 @@ describe("conversation route", () => {
       const aisha = createAuthenticatedAgentAs(2);
       const message = {
         content: "I'm doing well thanks!",
-        recipientId: 1,
       };
 
       const res = await aisha
@@ -1278,14 +1344,14 @@ describe("conversation route", () => {
       const agent = await createAuthenticatedAgent();
       await agent
         .post("/api/conversations/1/messages")
-        .send({ content: "Hello", senderId: 2, recipientId: 2 })
+        .send({ content: "Hello", senderId: 2 })
         .set("Accept", "application/json")
         .expect(201);
 
       const res = await agent.get("/api/conversations/1");
 
       expect(res.status).toBe(200);
-      expect(res.body).toEqual(helloConversationFromJohn(null));
+      expect(res.body).toEqual(helloConversationFromJohn([]));
     });
 
     test("returns not found for a conversation the user does not belong to", async () => {
@@ -1297,7 +1363,7 @@ describe("conversation route", () => {
       const jane = createAuthenticatedAgentAs(4);
       const res = await jane
         .post("/api/conversations/1/messages")
-        .send({ content: "Let me in", recipientId: 1 })
+        .send({ content: "Let me in" })
         .set("Accept", "application/json");
 
       expect(res.status).toBe(404);
@@ -1313,7 +1379,6 @@ describe("conversation route", () => {
     test("returns missing content error", async () => {
       const message = {
         content: "",
-        recipientId: 2,
       };
 
       const agent = await createAuthenticatedAgent();
@@ -1350,7 +1415,6 @@ describe("conversation route", () => {
 
       const message = {
         content: randomText,
-        recipientId: 2,
       };
 
       const agent = await createAuthenticatedAgent();
@@ -1369,69 +1433,6 @@ describe("conversation route", () => {
             value: randomText,
             msg: "Message must be between 1 and 5,000 characters",
             path: "content",
-            location: "body",
-          },
-        ],
-      });
-    });
-
-    test("returns missing recipient ID errors", async () => {
-      const message = {
-        content: "Hello, how is it going?",
-        recipientId: null,
-      };
-
-      const agent = await createAuthenticatedAgent();
-      const res = await agent
-        .post("/api/conversations/1/messages")
-        .send(message)
-        .set("Accept", "application/json");
-
-      expect(res.status).toBe(400);
-      expect(res.type).toBe("application/json");
-      expect(res.body).toEqual({
-        success: false,
-        errors: [
-          {
-            type: "field",
-            value: "",
-            msg: "recipientId is required",
-            path: "recipientId",
-            location: "body",
-          },
-          {
-            type: "field",
-            value: "",
-            msg: "Invalid recipientId, expected number",
-            path: "recipientId",
-            location: "body",
-          },
-        ],
-      });
-    });
-
-    test("returns invalid recipient ID error", async () => {
-      const message = {
-        content: "Hello, how is it going?",
-        recipientId: "abc",
-      };
-
-      const agent = await createAuthenticatedAgent();
-      const res = await agent
-        .post("/api/conversations/1/messages")
-        .send(message)
-        .set("Accept", "application/json");
-
-      expect(res.status).toBe(400);
-      expect(res.type).toBe("application/json");
-      expect(res.body).toEqual({
-        success: false,
-        errors: [
-          {
-            type: "field",
-            value: "abc",
-            msg: "Invalid recipientId, expected number",
-            path: "recipientId",
             location: "body",
           },
         ],
@@ -1497,7 +1498,7 @@ describe("conversation route", () => {
       const john = await createAuthenticatedAgent();
       await john
         .post("/api/conversations/1/messages")
-        .send({ content: "Hello", recipientId: 2 })
+        .send({ content: "Hello" })
         .set("Accept", "application/json")
         .expect(201);
 
@@ -1515,7 +1516,7 @@ describe("conversation route", () => {
         unreadCount: 0,
       });
       const johnView = await john.get("/api/conversations/1");
-      expect(johnView.body).toEqual(helloConversationFromJohn(isoDateString()));
+      expect(johnView.body).toEqual(helloConversationFromJohn([2]));
     });
 
     test("skips soft-deleted messages", async () => {

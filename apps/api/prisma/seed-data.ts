@@ -20,6 +20,17 @@ const LONG_MESSAGE_CHANCE = 0.2;
 // 2 * UNREAD_PER_USER < user count so the rest are fully read).
 const UNREAD_PER_USER = 5;
 
+// Each user's contacts are the next CONTACTS_PER_USER users on a circle, so
+// everyone can start groups from the contacts list.
+const CONTACTS_PER_USER = 8;
+
+// Named groups, plus one left unnamed so the member-name fallback shows.
+const GROUP_NAMES = ["Weekend plans", "Book club", "Project Falcon", null];
+const MIN_GROUP_MEMBERS = 3;
+const MAX_GROUP_MEMBERS = 6;
+const MIN_GROUP_MESSAGES = 2;
+const MAX_GROUP_MESSAGES = 8;
+
 const TODAY_CONVERSATIONS = 3;
 const YESTERDAY_CONVERSATIONS = 2;
 const MAX_ANCHOR_ATTEMPTS = 20;
@@ -57,9 +68,30 @@ interface SeedConversation {
   unreadCounts: Record<number, number>;
 }
 
+interface SeedGroupMessage {
+  senderIndex: number;
+  content: string;
+  createdAt: Date;
+  // Who has read it, never including the sender.
+  reads: { userIndex: number; readAt: Date }[];
+}
+
+interface SeedGroup {
+  name: string | null;
+  memberIndexes: number[];
+  messages: SeedGroupMessage[];
+  // Keyed by user index.
+  unreadCounts: Record<number, number>;
+}
+
+// [owner, contact] user indexes; one-way, like the Contact model.
+type SeedContact = readonly [number, number];
+
 interface Seed {
   users: SeedUser[];
   conversations: SeedConversation[];
+  groups: SeedGroup[];
+  contacts: SeedContact[];
 }
 
 function buildUsers(count: number): SeedUser[] {
@@ -205,6 +237,88 @@ function pickUnreadRecipient([a, b]: Pair, userCount: number): number | null {
   return null;
 }
 
+function buildContacts(userCount: number): SeedContact[] {
+  const perUser = Math.min(CONTACTS_PER_USER, userCount - 1);
+  return Array.from({ length: userCount }, (_, owner) =>
+    Array.from(
+      { length: perUser },
+      (_, step) => [owner, (owner + step + 1) % userCount] as const,
+    ),
+  ).flat();
+}
+
+// Mirrors the API: each member has read everything up to some point, at least
+// up to their own latest message (they had the group open to send it). Their
+// unread count is the messages from others after that point.
+function buildGroup(
+  name: string | null,
+  memberIndexes: number[],
+  lastMessageAt: Date,
+  now: Date,
+): SeedGroup {
+  const count = faker.number.int({
+    min: MIN_GROUP_MESSAGES,
+    max: MAX_GROUP_MESSAGES,
+  });
+  const drafts = buildMessageTimes(count, lastMessageAt).map((createdAt) => ({
+    senderIndex: faker.helpers.arrayElement(memberIndexes),
+    createdAt,
+  }));
+  const senders = drafts.map(({ senderIndex }) => senderIndex);
+
+  // Index of the first message each member hasn't read.
+  const readUpTo = new Map(
+    memberIndexes.map((member) => [
+      member,
+      faker.number.int({
+        min: senders.lastIndexOf(member) + 1,
+        max: count,
+      }),
+    ]),
+  );
+
+  const messages = drafts.map(({ senderIndex, createdAt }, i) => ({
+    senderIndex,
+    content: buildMessageContent(),
+    createdAt,
+    reads: memberIndexes
+      .filter(
+        (member) => member !== senderIndex && i < (readUpTo.get(member) ?? 0),
+      )
+      .map((userIndex) => ({ userIndex, readAt: readTimeFor(createdAt, now) })),
+  }));
+
+  const unreadCounts = Object.fromEntries(
+    memberIndexes.map((member) => [
+      member,
+      messages.filter(
+        (message, i) =>
+          message.senderIndex !== member && i >= (readUpTo.get(member) ?? 0),
+      ).length,
+    ]),
+  );
+
+  return { name, memberIndexes, messages, unreadCounts };
+}
+
+// A few groups of random members, the newest today and the rest yesterday.
+function buildGroups(userCount: number, now: Date): SeedGroup[] {
+  const userIndexes = Array.from({ length: userCount }, (_, i) => i);
+  return GROUP_NAMES.map((name, i) =>
+    buildGroup(
+      name,
+      faker.helpers
+        .arrayElements(userIndexes, {
+          min: MIN_GROUP_MEMBERS,
+          max: Math.min(MAX_GROUP_MEMBERS, userCount),
+        })
+        .sort((a, b) => a - b),
+      buildAnchor(i === 0 ? 0 : 1, now),
+      now,
+    ),
+  );
+}
+
 function buildSeed(userCount: number, now: Date): Seed {
   if (userCount <= 2 * UNREAD_PER_USER) {
     throw new Error(
@@ -215,16 +329,23 @@ function buildSeed(userCount: number, now: Date): Seed {
   const pairs = faker.helpers.shuffle(buildPairs(userCount));
   const anchors = buildAnchors(pairs.length, now);
 
-  return {
-    users: buildUsers(userCount),
-    conversations: pairs.map((pair, i) =>
-      buildConversation(
-        pair,
-        anchors[i] ?? now,
-        now,
-        pickUnreadRecipient(pair, userCount),
-      ),
+  // Built in this order so the users and two-person conversations come out
+  // the same as before groups were added.
+  const users = buildUsers(userCount);
+  const conversations = pairs.map((pair, i) =>
+    buildConversation(
+      pair,
+      anchors[i] ?? now,
+      now,
+      pickUnreadRecipient(pair, userCount),
     ),
+  );
+
+  return {
+    users,
+    conversations,
+    groups: buildGroups(userCount, now),
+    contacts: buildContacts(userCount),
   };
 }
 
@@ -238,11 +359,28 @@ export {
   SEED_PASSWORD,
   UNREAD_PER_USER,
   MAX_MESSAGES_PER_CONVERSATION,
+  CONTACTS_PER_USER,
+  MIN_GROUP_MEMBERS,
+  MAX_GROUP_MEMBERS,
+  MIN_GROUP_MESSAGES,
+  MAX_GROUP_MESSAGES,
   buildUsers,
   buildPairs,
   buildAnchors,
   buildConversation,
+  buildContacts,
+  buildGroup,
+  buildGroups,
   buildSeed,
   seedAvatarBaseName,
 };
-export type { Pair, Seed, SeedUser, SeedMessage, SeedConversation };
+export type {
+  Pair,
+  Seed,
+  SeedUser,
+  SeedMessage,
+  SeedConversation,
+  SeedGroup,
+  SeedGroupMessage,
+  SeedContact,
+};

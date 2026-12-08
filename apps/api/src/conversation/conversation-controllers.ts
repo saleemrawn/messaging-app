@@ -92,7 +92,8 @@ const getConversationById = async (
 };
 
 // Get-or-create: answers 201 for a new conversation and 200 with the existing
-// one when the caller already shares a conversation with the recipient.
+// one when the caller already has a two-person conversation with the
+// recipient. Groups they share don't count.
 const createConversation = async (
   req: Request<object, object, CreateConversationReqBody, object>,
   res: Response<ApiResponse<CreateConversationResBody, ValidationError[]>>,
@@ -164,7 +165,7 @@ const addMessageToConversation = async (
     ApiResponse<AddMessageToConversationResBody, ValidationError[]>
   >,
 ) => {
-  const { id, content, recipientId }: AddMessageToConversationValidatedReq =
+  const { id, content }: AddMessageToConversationValidatedReq =
     matchedData(req);
   const senderId = getAuthenticatedUserAccountId(req);
 
@@ -177,7 +178,6 @@ const addMessageToConversation = async (
     conversationId: id,
     content,
     senderId,
-    recipientId,
   });
 
   res.status(201).json({ success: true, data: conversation });

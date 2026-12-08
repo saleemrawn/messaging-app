@@ -157,7 +157,55 @@ async function populateMessage() {
   });
 }
 
+// Conversation 3: the group "Weekend plans" of John, Aisha and Phillipe
+// (accounts 1-3), with messages 5 (John) and 6 (Aisha). Also makes Aisha,
+// Phillipe and Jane John's contacts. Expects the two-person fixtures first, so
+// the ids line up.
+async function populateGroupConversation() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Refusing to seed in production");
+  }
+
+  await prisma.conversation.create({
+    data: {
+      isGroup: true,
+      name: "Weekend plans",
+      updatedAt: new Date("2026-01-01T22:10:00"),
+      userConversations: {
+        create: [
+          { userAccountId: 1 },
+          { userAccountId: 2 },
+          { userAccountId: 3, unreadCount: 2 },
+        ],
+      },
+    },
+  });
+  await prisma.message.createMany({
+    data: [
+      {
+        content: "Hiking on Saturday?",
+        userAccountId: 1,
+        conversationId: 3,
+        createdAt: new Date("2026-01-01T22:00:00"),
+      },
+      {
+        content: "I'm in",
+        userAccountId: 2,
+        conversationId: 3,
+        createdAt: new Date("2026-01-01T22:10:00"),
+      },
+    ],
+  });
+  await prisma.contact.createMany({
+    data: [2, 3, 4].map((contactAccountId) => ({
+      userAccountId: 1,
+      contactAccountId,
+    })),
+  });
+}
+
 export {
+  populateGroupConversation,
   populateUser,
   populateUserAccount,
   populateConversation,
