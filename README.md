@@ -1,6 +1,6 @@
 # Messaging App
 
-A one-to-one messaging app: an Express REST API with PostgreSQL that handles accounts, conversations and messages, and a React frontend.
+A messaging app for one-to-one and group chats. Built with an Express REST API and PostgreSQL that handles accounts, conversations and messages, alongside a React frontend.
 
 ## Getting started
 
