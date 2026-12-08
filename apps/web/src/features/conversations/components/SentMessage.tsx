@@ -27,7 +27,7 @@ function SentMessage({ message, readLabel }: SentMessageProps) {
     <li className="flex max-w-[70%] flex-col items-end gap-1.5 self-end">
       <span className="sr-only">You: </span>
       <MessageBubble className="rounded-tr-[4px] bg-brand text-white">{message.content}</MessageBubble>
-      <p className="flex gap-1 px-2 text-[11px] text-muted">
+      <p className="flex gap-1 px-2 text-xs text-muted">
         <time dateTime={message.createdAt}>
           {formatMessageTimestamp(message.createdAt)}
         </time>

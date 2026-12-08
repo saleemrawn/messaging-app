@@ -99,7 +99,7 @@ function MessageComposer({ shouldAutoFocus = false }: MessageComposerProps) {
           <SendHorizontal aria-hidden="true" className="size-5.5" strokeWidth={1.75} />
         </button>
       </div>
-      <p id={hintId} className="px-1 text-[10px] text-muted">
+      <p id={hintId} className="px-1 text-xs text-muted">
         Enter to send · Shift + Enter for a new line
       </p>
     </fetcher.Form>

@@ -65,7 +65,7 @@ function ConversationListItem({
             <div className="flex shrink-0 flex-col items-end gap-1.5">
               <time
                 dateTime={updatedAt}
-                className={`text-[10px] ${metaColor(isActive)}`}
+                className={`text-xs ${metaColor(isActive)}`}
               >
                 {formatConversationTimestamp(updatedAt)}
               </time>

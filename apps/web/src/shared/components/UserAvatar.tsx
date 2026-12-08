@@ -15,7 +15,7 @@ interface UserAvatarProps {
 }
 
 const SIZE_CLASSES: Record<AvatarSize, string> = {
-  xs: "size-8 text-[11px]",
+  xs: "size-8 text-xs",
   sm: "size-9 text-xs",
   md: "size-11 text-sm",
   lg: "size-24 text-3xl",

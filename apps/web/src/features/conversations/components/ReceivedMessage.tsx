@@ -19,11 +19,11 @@ function ReceivedMessage({ message }: ReceivedMessageProps) {
         avatarUrl={sender.avatarUrl}
       />
       <div className="flex min-w-0 flex-col items-start gap-1.5">
-        <p className="px-2 text-[11px] text-muted">
+        <p className="px-2 text-xs text-muted">
           {formatFullName(sender)}
         </p>
         <MessageBubble className="rounded-tl-[4px] bg-bubble text-ink">{message.content}</MessageBubble>
-        <time dateTime={message.createdAt} className="px-2 text-[11px] text-muted">
+        <time dateTime={message.createdAt} className="px-2 text-xs text-muted">
           {formatMessageTimestamp(message.createdAt)}
         </time>
       </div>

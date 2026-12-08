@@ -118,7 +118,7 @@ function Sidebar({ headerAction }: SidebarProps) {
             <span className="truncate text-[13px] font-medium text-ink">
               {firstName} {lastName}
             </span>
-            <span className="text-[10px] text-muted">My account</span>
+            <span className="text-xs text-muted">My account</span>
           </span>
         </NavLink>
         <hr className="mx-2.5 border-line" />
