@@ -20,7 +20,6 @@ function ConversationViewer({
   isRecipientContact,
   nextConversationId,
 }: ConversationViewerProps) {
-  const { recipient } = conversation;
   const headingId = useId();
 
   return (
@@ -29,17 +28,13 @@ function ConversationViewer({
       className="flex min-w-0 flex-1 flex-col bg-canvas"
     >
       <ConversationHeader
-        conversationId={conversation.id}
-        recipient={recipient}
+        conversation={conversation}
         headingId={headingId}
         isRecipientContact={isRecipientContact}
         nextConversationId={nextConversationId}
       />
       <MessageList conversation={conversation} currentUserId={currentUserId} />
-      <MessageComposer
-        recipientId={recipient.id}
-        shouldAutoFocus={conversation.messages.length === 0}
-      />
+      <MessageComposer shouldAutoFocus={conversation.messages.length === 0} />
     </section>
   );
 }

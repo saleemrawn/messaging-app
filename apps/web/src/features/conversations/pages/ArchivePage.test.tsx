@@ -30,34 +30,40 @@ function buildArchived(): ConversationSummary[] {
       id: 2,
       updatedAt: todayAt(10, 5),
       unreadCount: 0,
-      recipient: {
+      isGroup: false,
+      name: null,
+      participants: [{
         id: 3,
         firstName: "Phillipe",
         lastName: "Doe",
         avatarUrl: null,
-      },
+      }],
       latestMessage: {
         id: 4,
         content: LONG_MESSAGE,
         createdAt: todayAt(10, 5),
         senderId: 3,
+        senderFirstName: "Phillipe",
       },
     },
     {
       id: 1,
       updatedAt: todayAt(9, 0),
       unreadCount: 0,
-      recipient: {
+      isGroup: false,
+      name: null,
+      participants: [{
         id: 2,
         firstName: "Aisha",
         lastName: "Doe",
         avatarUrl: null,
-      },
+      }],
       latestMessage: {
         id: 2,
         content: "See you soon",
         createdAt: todayAt(9, 0),
         senderId: 1,
+        senderFirstName: "John",
       },
     },
   ];

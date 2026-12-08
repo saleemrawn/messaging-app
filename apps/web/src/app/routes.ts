@@ -15,6 +15,9 @@ import {
   unreadCountLoader,
 } from "../features/conversations/loaders.ts";
 import {
+  addGroupMembersAction,
+  leaveGroupAction,
+  renameGroupAction,
   addRecipientContactAction,
   archiveConversationAction,
   createConversationAction,
@@ -26,7 +29,10 @@ import {
   ARCHIVE_CONVERSATION_PATH,
   ARCHIVE_PATH,
   CONVERSATIONS_PATH,
+  GROUP_MEMBERS_PATH,
+  LEAVE_GROUP_PATH,
   MESSAGES_ROUTE_PATH,
+  RENAME_GROUP_PATH,
   NEW_CONVERSATION_CONTACTS_PATH,
   NEW_CONVERSATION_PATH,
 } from "../features/conversations/paths.ts";
@@ -97,6 +103,13 @@ const routes: RouteObject[] = [
                 path: ADD_RECIPIENT_CONTACT_PATH,
                 action: addRecipientContactAction,
               },
+              {
+                // Resource routes for the group details dialog.
+                path: RENAME_GROUP_PATH,
+                action: renameGroupAction,
+              },
+              { path: GROUP_MEMBERS_PATH, action: addGroupMembersAction },
+              { path: LEAVE_GROUP_PATH, action: leaveGroupAction },
               {
                 id: MESSAGES_ROUTE_ID,
                 path: MESSAGES_ROUTE_PATH,

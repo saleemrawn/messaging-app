@@ -1,11 +1,11 @@
 import { NavLink } from "react-router";
 import { conversationPath } from "../paths.ts";
 import type { ConversationSummary } from "../types.ts";
-import { formatFullName } from "../../../shared/utils/full-name.ts";
+import { getConversationTitle } from "../utils/conversation-title.ts";
 import { formatConversationTimestamp } from "../utils/format-conversation-timestamp.ts";
 import { getMessagePreview } from "../utils/message-preview.ts";
 import UnreadBadge from "./UnreadBadge.tsx";
-import UserAvatar from "../../../shared/components/UserAvatar.tsx";
+import ConversationAvatar from "./ConversationAvatar.tsx";
 
 interface ConversationListItemProps {
   conversation: ConversationSummary;
@@ -41,8 +41,8 @@ function ConversationListItem({
   conversation,
   currentUserId,
 }: ConversationListItemProps) {
-  const { id, recipient, updatedAt, unreadCount } = conversation;
-  const fullName = formatFullName(recipient);
+  const { id, updatedAt, unreadCount } = conversation;
+  const title = getConversationTitle(conversation);
   const nameWeight = unreadCount > 0 ? "font-semibold" : "font-medium";
   const previewStyle = conversation.latestMessage ? "" : "italic";
 
@@ -51,14 +51,10 @@ function ConversationListItem({
       <NavLink to={conversationPath(id)} className={rowClassName}>
         {({ isActive }) => (
           <>
-            <UserAvatar
-              firstName={recipient.firstName}
-              lastName={recipient.lastName}
-              avatarUrl={recipient.avatarUrl}
-            />
+            <ConversationAvatar conversation={conversation} />
             <div className="min-w-0 flex-1">
               <p className={`truncate text-[13px] text-ink ${nameWeight}`}>
-                {fullName}
+                {title}
               </p>
               <p
                 className={`truncate text-xs ${metaColor(isActive)} ${previewStyle}`}

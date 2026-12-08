@@ -3,23 +3,23 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type MouseEvent,
   type SubmitEvent,
 } from "react";
-import { useFetcher, useNavigate } from "react-router";
+import { useFetcher } from "react-router";
 import { X } from "lucide-react";
-import type { CreateConversationResult } from "../actions.ts";
 import type { ContactListResult } from "../loaders.ts";
 import {
   NEW_CONVERSATION_CONTACTS_PATH,
   NEW_CONVERSATION_PATH,
-  conversationPath,
 } from "../paths.ts";
 import type { ConversationSummary, Recipient } from "../types.ts";
 import { useEmailLookup } from "../../users/use-email-lookup.ts";
-import FormError from "../../../shared/components/FormError.tsx";
 import RecipientOption from "./RecipientOption.tsx";
 import SavedContactList from "./SavedContactList.tsx";
+import SelectedRecipients from "./SelectedRecipients.tsx";
+import StartConversationForm from "./StartConversationForm.tsx";
 
 interface NewConversationDialogProps {
   conversations: ConversationSummary[];
@@ -28,12 +28,8 @@ interface NewConversationDialogProps {
   onClose: () => void;
 }
 
-// The recipient a create submission is for, while it is in flight.
-function getPendingRecipientId(formData: FormData | undefined): number | null {
-  const value = formData?.get("recipientId");
-  return typeof value === "string" ? Number(value) : null;
-}
-
+// Pick one person for a two-person conversation, or several for a group. The
+// email search finds anyone; groups only take saved contacts.
 function NewConversationDialog({
   conversations,
   onClose,
@@ -43,9 +39,8 @@ function NewConversationDialog({
   const titleId = useId();
   const inputId = useId();
   const statusId = useId();
-  const navigate = useNavigate();
-  const createFetcher = useFetcher<CreateConversationResult>();
   const contactsFetcher = useFetcher<ContactListResult>();
+  const [selected, setSelected] = useState<Recipient[]>([]);
   const {
     inputValue,
     setInputValue,
@@ -54,21 +49,26 @@ function NewConversationDialog({
     isStatusError,
   } = useEmailLookup(NEW_CONVERSATION_PATH);
 
-  const isCreating = createFetcher.state !== "idle";
-  const createError = isCreating ? undefined : createFetcher.data?.error;
-  const pendingRecipientId = isCreating
-    ? getPendingRecipientId(createFetcher.formData)
-    : null;
+  const selectedIds = new Set(selected.map(({ id }) => id));
   const contactsResult = contactsFetcher.data;
+  const contacts = contactsResult?.ok ? contactsResult.contacts : [];
   // The search match, when they're already a saved contact. They're shown by
   // narrowing the contacts list to them rather than listed a second time.
-  const matchingContact =
-    recipient && contactsResult?.ok
-      ? contactsResult.contacts.find(({ id }) => id === recipient.id)
-      : undefined;
+  const matchingContact = recipient
+    ? contacts.find(({ id }) => id === recipient.id)
+    : undefined;
   const visibleContacts: ContactListResult | undefined = matchingContact
     ? { ok: true, contacts: [matchingContact] }
     : contactsResult;
+  // Unknown until the contacts load; the API turns away non-contacts anyway.
+  const nonContacts = contactsResult?.ok
+    ? selected.filter(({ id }) => !contacts.some((contact) => contact.id === id))
+    : [];
+  const onlySelected = selected.length === 1 ? selected.at(0) : undefined;
+  const existingConversationId = onlySelected
+    ? (findDirectConversation(conversations, onlySelected.id)?.id ?? null)
+    : null;
+  const title = selected.length >= 2 ? "New group" : "New conversation";
   const { load: loadContacts } = contactsFetcher;
 
   useEffect(() => {
@@ -94,31 +94,27 @@ function NewConversationDialog({
     if (event.target === dialogRef.current) closeDialog();
   }
 
-  function findConversation(recipientId: number) {
-    return conversations.find(({ recipient: { id } }) => id === recipientId);
-  }
-
-  function hasConversation(recipientId: number): boolean {
-    return findConversation(recipientId) !== undefined;
-  }
-
-  function selectRecipient(selected: Recipient) {
-    if (isCreating) return;
-    const existingConversation = findConversation(selected.id);
-    if (existingConversation) {
-      void navigate(conversationPath(existingConversation.id));
-      return;
-    }
-    void createFetcher.submit(
-      { recipientId: String(selected.id) },
-      { method: "post", action: NEW_CONVERSATION_PATH },
+  function toggleRecipient(toggled: Recipient) {
+    setSelected((current) =>
+      current.some(({ id }) => id === toggled.id)
+        ? current.filter(({ id }) => id !== toggled.id)
+        : [...current, toggled],
     );
   }
 
-  // Enter in the email field picks the result, when there is one.
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+  function removeRecipient(removed: Recipient) {
+    setSelected((current) => current.filter(({ id }) => id !== removed.id));
+  }
+
+  // Enter in the email field adds the result and clears the field, ready for
+  // the next address.
+  function handleSearchSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (recipient) selectRecipient(recipient);
+    if (!recipient) return;
+    if (!selectedIds.has(recipient.id)) {
+      setSelected((current) => [...current, recipient]);
+    }
+    setInputValue("");
   }
 
   return (
@@ -132,7 +128,7 @@ function NewConversationDialog({
       <div className="flex flex-col gap-4 p-6">
         <header className="flex items-center justify-between gap-4">
           <h2 id={titleId} className="text-lg font-semibold text-ink">
-            New conversation
+            {title}
           </h2>
           <button
             type="button"
@@ -144,7 +140,7 @@ function NewConversationDialog({
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+        <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2">
           <label htmlFor={inputId} className="text-sm font-medium">
             To
           </label>
@@ -171,27 +167,42 @@ function NewConversationDialog({
           </p>
         </form>
 
+        <SelectedRecipients selected={selected} onRemove={removeRecipient} />
+
         {recipient && !matchingContact && (
           <ul aria-label="Search results">
             <RecipientOption
               recipient={recipient}
-              hasConversation={hasConversation(recipient.id)}
-              isPending={pendingRecipientId === recipient.id}
-              onSelect={selectRecipient}
+              isSelected={selectedIds.has(recipient.id)}
+              onToggle={toggleRecipient}
             />
           </ul>
         )}
 
         <SavedContactList
           result={visibleContacts}
-          hasConversation={hasConversation}
-          pendingRecipientId={pendingRecipientId}
-          onSelect={selectRecipient}
+          selectedIds={selectedIds}
+          onToggle={toggleRecipient}
         />
 
-        <FormError message={createError} />
+        <StartConversationForm
+          selected={selected}
+          existingConversationId={existingConversationId}
+          nonContacts={nonContacts}
+        />
       </div>
     </dialog>
+  );
+}
+
+// The caller's two-person conversation with the account, if they have one.
+function findDirectConversation(
+  conversations: ConversationSummary[],
+  accountId: number,
+): ConversationSummary | undefined {
+  return conversations.find(
+    ({ isGroup, participants }) =>
+      !isGroup && participants.at(0)?.id === accountId,
   );
 }
 

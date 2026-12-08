@@ -11,12 +11,11 @@ function buildConversation(
     id: 1,
     updatedAt: "2026-01-01T20:10:00.000Z",
     unreadCount: 0,
-    recipient: {
-      id: 2,
-      firstName: "Aisha",
-      lastName: "Doe",
-      avatarUrl: null,
-    },
+    isGroup: false,
+    name: null,
+    participants: [
+      { id: 2, firstName: "Aisha", lastName: "Doe", avatarUrl: null },
+    ],
     latestMessage,
   };
 }
@@ -28,6 +27,7 @@ describe("getMessagePreview", () => {
       content: "See you soon",
       createdAt: "2026-01-01T20:10:00.000Z",
       senderId: CURRENT_USER_ID,
+      senderFirstName: "John",
     });
 
     expect(getMessagePreview(conversation, CURRENT_USER_ID)).toBe(
@@ -35,16 +35,31 @@ describe("getMessagePreview", () => {
     );
   });
 
-  test("prefixes the other participant's message with their first name", () => {
+  test("prefixes someone else's message with their first name", () => {
     const conversation = buildConversation({
       id: 2,
       content: "On my way",
       createdAt: "2026-01-01T20:10:00.000Z",
       senderId: 2,
+      senderFirstName: "Aisha",
     });
 
     expect(getMessagePreview(conversation, CURRENT_USER_ID)).toBe(
       "Aisha: On my way",
+    );
+  });
+
+  test("names a sender who is no longer a member", () => {
+    const conversation = buildConversation({
+      id: 3,
+      content: "Bye all",
+      createdAt: "2026-01-01T20:10:00.000Z",
+      senderId: 9,
+      senderFirstName: "Jane",
+    });
+
+    expect(getMessagePreview(conversation, CURRENT_USER_ID)).toBe(
+      "Jane: Bye all",
     );
   });
 

@@ -12,10 +12,13 @@ const SCROLL_END_TOLERANCE_PX = 1;
 interface SavedContactListProps {
   // Undefined while the contacts are loading.
   result: ContactListResult | undefined;
-  hasConversation: (recipientId: number) => boolean;
-  pendingRecipientId: number | null;
-  onSelect: (recipient: Recipient) => void;
+  selectedIds: ReadonlySet<number>;
+  onToggle: (recipient: Recipient) => void;
+  // Contacts left out of the list, e.g. people already in a group.
+  excludeIds?: ReadonlySet<number>;
 }
+
+const NO_ONE: ReadonlySet<number> = new Set();
 
 function isScrolledToEnd(element: HTMLElement): boolean {
   return (
@@ -24,24 +27,31 @@ function isScrolledToEnd(element: HTMLElement): boolean {
   );
 }
 
-function getStatusMessage(result: ContactListResult | undefined): string {
+function getStatusMessage(
+  result: ContactListResult | undefined,
+  visibleCount: number,
+): string {
   if (!result) return "Loading contacts…";
   if (!result.ok) return "Couldn't load your contacts";
-  return result.contacts.length === 0 ? "No saved contacts yet" : "";
+  if (result.contacts.length === 0) return "No saved contacts yet";
+  return visibleCount === 0 ? "All your contacts are already members" : "";
 }
 
-// The caller's saved contacts as pickable rows, capped at five visible rows.
-// A blurred fade over the bottom edge shows there are more below.
+// The caller's saved contacts as rows that toggle in and out of a selection,
+// capped at five visible rows. A blurred fade over the bottom edge shows there
+// are more below.
 function SavedContactList({
   result,
-  hasConversation,
-  pendingRecipientId,
-  onSelect,
+  selectedIds,
+  onToggle,
+  excludeIds = NO_ONE,
 }: SavedContactListProps) {
   const headingId = useId();
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
-  const contacts = result?.ok ? result.contacts : [];
-  const statusMessage = getStatusMessage(result);
+  const contacts = result?.ok
+    ? result.contacts.filter(({ id }) => !excludeIds.has(id))
+    : [];
+  const statusMessage = getStatusMessage(result, contacts.length);
   const showFade = contacts.length > MAX_VISIBLE_CONTACTS && !hasReachedEnd;
 
   function handleScroll(event: UIEvent<HTMLUListElement>) {
@@ -66,9 +76,8 @@ function SavedContactList({
               <RecipientOption
                 key={contact.id}
                 recipient={contact}
-                hasConversation={hasConversation(contact.id)}
-                isPending={pendingRecipientId === contact.id}
-                onSelect={onSelect}
+                isSelected={selectedIds.has(contact.id)}
+                onToggle={onToggle}
               />
             ))}
           </ul>

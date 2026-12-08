@@ -36,7 +36,8 @@ type ContactListResult = { ok: true; contacts: Contact[] } | { ok: false };
 interface MessagesPageData {
   conversations: ConversationSummary[];
   conversation: ConversationDetail | null;
-  // Whether the open conversation's recipient is in the caller's contacts.
+  // Whether the other person in an open two-person conversation is in the
+  // caller's contacts; always false for groups.
   isRecipientContact: boolean;
 }
 
@@ -77,9 +78,13 @@ async function loadSelectedConversation(id: number): Promise<MessagesPageData> {
     getConversation(id),
     loadContactsForHeader(),
   ]);
-  const isRecipientContact = contacts.some(
-    (contact) => contact.id === conversation.recipient.id,
-  );
+  // Only two-person conversations offer to add the other person as a contact.
+  const participant = conversation.isGroup
+    ? undefined
+    : conversation.participants.at(0);
+  const isRecipientContact =
+    participant !== undefined &&
+    contacts.some((contact) => contact.id === participant.id);
   return { conversations, conversation, isRecipientContact };
 }
 

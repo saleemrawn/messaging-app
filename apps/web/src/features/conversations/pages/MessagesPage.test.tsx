@@ -18,6 +18,11 @@ import type {
   ConversationSummary,
 } from "../types.ts";
 import type { Contact } from "../../contacts/types.ts";
+import {
+  buildDirectConversation,
+  buildMessage,
+  toConversationSummary,
+} from "../test-fixtures.ts";
 
 const currentUser = {
   id: 1,
@@ -33,63 +38,64 @@ function todayAt(hours: number, minutes: number): string {
   return date.toISOString();
 }
 
+const john = { id: 1, firstName: "John", lastName: "Doe" };
+const phillipe = {
+  id: 3,
+  firstName: "Phillipe",
+  lastName: "Doe",
+  email: "phillipe.doe@email.com",
+  avatarUrl: null,
+};
+const aisha = {
+  id: 2,
+  firstName: "Aisha",
+  lastName: "Khan",
+  email: "aisha.khan@email.com",
+  avatarUrl: null,
+};
+
 // Conversation 2 (with Phillipe) is the newest; conversation 1 (with Aisha) is older.
 function buildConversations(): ConversationDetail[] {
   return [
-    {
+    buildDirectConversation({
       id: 2,
       updatedAt: todayAt(10, 10),
-      recipient: {
-        id: 3,
-        firstName: "Phillipe",
-        lastName: "Doe",
-        email: "phillipe.doe@email.com",
-        avatarUrl: null,
-      },
+      participant: phillipe,
       messages: [
-        {
+        buildMessage({
           id: 3,
           content: "Dinner tomorrow?",
           createdAt: todayAt(10, 0),
-          senderId: 1,
-          readAt: todayAt(10, 1),
-        },
-        {
+          sender: john,
+          readBy: [3],
+        }),
+        buildMessage({
           id: 4,
           content: "Are we still on for tomorrow?",
           createdAt: todayAt(10, 5),
-          senderId: 3,
-          readAt: null,
-        },
-        {
+          sender: phillipe,
+        }),
+        buildMessage({
           id: 5,
           content: "Yes, 7pm",
           createdAt: todayAt(10, 10),
-          senderId: 1,
-          readAt: null,
-        },
+          sender: john,
+        }),
       ],
-    },
-    {
+    }),
+    buildDirectConversation({
       id: 1,
       updatedAt: todayAt(9, 0),
-      recipient: {
-        id: 2,
-        firstName: "Aisha",
-        lastName: "Khan",
-        email: "aisha.khan@email.com",
-        avatarUrl: null,
-      },
+      participant: aisha,
       messages: [
-        {
+        buildMessage({
           id: 1,
           content: "Hi John",
           createdAt: todayAt(9, 0),
-          senderId: 2,
-          readAt: null,
-        },
+          sender: aisha,
+        }),
       ],
-    },
+    }),
   ];
 }
 
@@ -126,23 +132,8 @@ function mockApi({
   const receiptRequests: number[] = [];
   const sentBodies: unknown[] = [];
 
-  const toSummary = (detail: ConversationDetail): ConversationSummary => {
-    const latest = detail.messages.at(-1);
-    return {
-      id: detail.id,
-      updatedAt: detail.updatedAt,
-      unreadCount: unreadCounts.get(detail.id) ?? 0,
-      recipient: detail.recipient,
-      latestMessage: latest
-        ? {
-            id: latest.id,
-            content: latest.content,
-            createdAt: latest.createdAt,
-            senderId: latest.senderId,
-          }
-        : null,
-    };
-  };
+  const toSummary = (detail: ConversationDetail): ConversationSummary =>
+    toConversationSummary(detail, unreadCounts.get(detail.id) ?? 0);
 
   const notFound = () =>
     HttpResponse.json(
@@ -179,7 +170,7 @@ function mockApi({
         );
       }
       const recipient = details
-        .map((detail) => detail.recipient)
+        .flatMap((detail) => detail.participants)
         .find(({ id }) => id === body.contactId);
       if (!recipient) return notFound();
       savedContacts = [...savedContacts, recipient];
@@ -231,13 +222,12 @@ function mockApi({
 
         const id = Number(params.id);
         const now = new Date().toISOString();
-        const message: ConversationMessage = {
+        const message: ConversationMessage = buildMessage({
           id: 100 + sentBodies.length,
           content: body.content,
           createdAt: now,
-          senderId: currentUser.id,
-          readAt: null,
-        };
+          sender: currentUser,
+        });
         const target = details.find((detail) => detail.id === id);
         if (!target) return notFound();
         const updated = {
@@ -501,7 +491,7 @@ describe("conversation viewer", () => {
       expect(getMessageItems()).toHaveLength(4);
     });
     expect(getMessageItems()[3]).toHaveTextContent("See you there");
-    expect(sentBodies).toEqual([{ content: "See you there", recipientId: 3 }]);
+    expect(sentBodies).toEqual([{ content: "See you there" }]);
     expect(textbox).toHaveValue("");
     expect(textbox).toHaveFocus();
     expect(
@@ -524,7 +514,7 @@ describe("conversation viewer", () => {
       expect(getMessageItems()).toHaveLength(4);
     });
     expect(getMessageItems()[3]).toHaveTextContent("See you there");
-    expect(sentBodies).toEqual([{ content: "See you there", recipientId: 3 }]);
+    expect(sentBodies).toEqual([{ content: "See you there" }]);
     expect(textbox).toHaveValue("");
   });
 

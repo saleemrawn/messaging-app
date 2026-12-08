@@ -23,6 +23,12 @@ const ARCHIVE_CONVERSATION_PATH = `${CONVERSATIONS_PATH}/:conversationId/archive
 // One segment deeper than MESSAGES_ROUTE_PATH, like the archive route.
 const ADD_RECIPIENT_CONTACT_PATH = `${CONVERSATIONS_PATH}/:conversationId/contact`;
 
+// Resource routes for the group details dialog: renaming, adding members and
+// leaving. One segment deeper than MESSAGES_ROUTE_PATH, like the archive route.
+const RENAME_GROUP_PATH = `${CONVERSATIONS_PATH}/:conversationId/name`;
+const GROUP_MEMBERS_PATH = `${CONVERSATIONS_PATH}/:conversationId/members`;
+const LEAVE_GROUP_PATH = `${CONVERSATIONS_PATH}/:conversationId/leave`;
+
 // Top-level rather than under CONVERSATIONS_PATH, where the Messages nav link
 // would match it and show as active too.
 const ARCHIVE_PATH = "/archive";
@@ -39,7 +45,25 @@ function addRecipientContactPath(id: number): string {
   return `${conversationPath(id)}/contact`;
 }
 
+function renameGroupPath(id: number): string {
+  return `${conversationPath(id)}/name`;
+}
+
+function groupMembersPath(id: number): string {
+  return `${conversationPath(id)}/members`;
+}
+
+function leaveGroupPath(id: number): string {
+  return `${conversationPath(id)}/leave`;
+}
+
 export {
+  GROUP_MEMBERS_PATH,
+  LEAVE_GROUP_PATH,
+  RENAME_GROUP_PATH,
+  groupMembersPath,
+  leaveGroupPath,
+  renameGroupPath,
   ADD_RECIPIENT_CONTACT_PATH,
   ARCHIVE_CONVERSATION_PATH,
   ARCHIVE_PATH,

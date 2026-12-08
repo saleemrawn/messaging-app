@@ -1,39 +1,34 @@
+import { Check } from "lucide-react";
 import type { Recipient } from "../types.ts";
 import { formatFullName } from "../../../shared/utils/full-name.ts";
 import UserAvatar from "../../../shared/components/UserAvatar.tsx";
 
 interface RecipientOptionProps {
   recipient: Recipient;
-  hasConversation: boolean;
-  isPending: boolean;
-  onSelect: (recipient: Recipient) => void;
+  isSelected: boolean;
+  onToggle: (recipient: Recipient) => void;
 }
 
-function getActionLabel(hasConversation: boolean, isPending: boolean): string {
-  if (isPending) return "Starting…";
-  return hasConversation ? "Message" : "Start conversation";
-}
-
-// A found recipient as one button whose text (name, email, action) is its
-// accessible name.
+// A person as one toggle button whose text (name, email) is its accessible
+// name; aria-pressed says whether they're selected.
 function RecipientOption({
   recipient,
-  hasConversation,
-  isPending,
-  onSelect,
+  isSelected,
+  onToggle,
 }: RecipientOptionProps) {
-  const fullName = formatFullName(recipient);
+  const checkClassName = isSelected
+    ? "border-brand bg-brand text-white"
+    : "border-line-strong";
 
   return (
     <li>
       <button
         type="button"
-        // aria-disabled rather than disabled keeps focus on the button.
-        aria-disabled={isPending}
+        aria-pressed={isSelected}
         onClick={() => {
-          if (!isPending) onSelect(recipient);
+          onToggle(recipient);
         }}
-        className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-tint/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-disabled:opacity-60"
+        className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-tint/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-pressed:bg-tint/40"
       >
         <UserAvatar
           firstName={recipient.firstName}
@@ -42,14 +37,17 @@ function RecipientOption({
         />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold text-ink">
-            {fullName}
+            {formatFullName(recipient)}
           </span>
           <span className="block truncate text-sm text-muted">
             {recipient.email}
           </span>
         </span>
-        <span className="shrink-0 text-sm font-medium text-brand">
-          {getActionLabel(hasConversation, isPending)}
+        <span
+          aria-hidden="true"
+          className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${checkClassName}`}
+        >
+          {isSelected && <Check className="size-3.5" strokeWidth={3} />}
         </span>
       </button>
     </li>

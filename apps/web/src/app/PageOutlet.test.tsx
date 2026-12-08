@@ -9,6 +9,10 @@ import type {
   ConversationDetail,
   ConversationSummary,
 } from "../features/conversations/types.ts";
+import {
+  buildDirectConversation,
+  toConversationSummary,
+} from "../features/conversations/test-fixtures.ts";
 
 const currentUser = {
   id: 1,
@@ -27,20 +31,13 @@ const aisha = {
   avatarUrl: null,
 };
 
-const conversation: ConversationDetail = {
+const conversation: ConversationDetail = buildDirectConversation({
   id: 1,
   updatedAt: new Date().toISOString(),
-  recipient: aisha,
-  messages: [],
-};
+  participant: aisha,
+});
 
-const summary: ConversationSummary = {
-  id: 1,
-  updatedAt: conversation.updatedAt,
-  unreadCount: 0,
-  recipient: aisha,
-  latestMessage: null,
-};
+const summary: ConversationSummary = toConversationSummary(conversation);
 
 function mockApi() {
   server.use(

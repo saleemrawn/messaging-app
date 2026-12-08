@@ -1,16 +1,28 @@
 import type { ConversationMessage } from "../types.ts";
+import type { ReadLabel } from "../utils/read-label.ts";
 import { formatMessageTimestamp } from "../utils/format-message-timestamp.ts";
 import MessageBubble from "./MessageBubble.tsx";
 
 interface SentMessageProps {
   message: ConversationMessage;
+  // "Read", or a group's "1/5 read"; null shows nothing.
+  readLabel: ReadLabel | null;
 }
 
-// The logged-in user's message, right-aligned, with a Read indicator once the
-// recipient has opened the conversation.
-function SentMessage({ message }: SentMessageProps) {
-  const isRead = message.readAt !== null;
+// aria-label isn't reliably read out on a plain span, so a terse label like
+// "1/5 read" is hidden and spelled out for screen readers instead.
+function ReadStatus({ label: { text, description } }: { label: ReadLabel }) {
+  if (text === description) return <span>{text}</span>;
+  return (
+    <>
+      <span aria-hidden="true">{text}</span>
+      <span className="sr-only">{description}</span>
+    </>
+  );
+}
 
+// The logged-in user's message, right-aligned, with its read status.
+function SentMessage({ message, readLabel }: SentMessageProps) {
   return (
     <li className="flex max-w-[70%] flex-col items-end gap-1.5 self-end">
       <span className="sr-only">You: </span>
@@ -19,10 +31,10 @@ function SentMessage({ message }: SentMessageProps) {
         <time dateTime={message.createdAt}>
           {formatMessageTimestamp(message.createdAt)}
         </time>
-        {isRead && (
+        {readLabel && (
           <>
             <span aria-hidden="true">·</span>
-            <span>Read</span>
+            <ReadStatus label={readLabel} />
           </>
         )}
       </p>

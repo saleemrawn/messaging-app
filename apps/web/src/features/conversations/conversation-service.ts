@@ -3,6 +3,7 @@ import type { ApiResponse } from "../../shared/api/types.ts";
 import type {
   ConversationDetail,
   ConversationSummary,
+  NewGroup,
   NewMessage,
 } from "./types.ts";
 
@@ -30,7 +31,7 @@ async function unarchiveConversation(id: number): Promise<void> {
 }
 
 // Moves the conversation from the caller's list to their archive. The other
-// participant keeps it.
+// members keep it.
 async function archiveConversation(id: number): Promise<void> {
   await api.delete<ApiResponse<unknown>>(`/conversations/${String(id)}`);
 }
@@ -54,8 +55,8 @@ async function getConversation(id: number): Promise<ConversationDetail> {
   return res.data.data;
 }
 
-// Adds read receipts for the other participant's messages and resets the
-// caller's unread count. Safe to repeat.
+// Adds read receipts for everyone else's messages and resets the caller's
+// unread count. Safe to repeat.
 async function markConversationRead(id: number): Promise<void> {
   await api.post<ApiResponse<unknown>>(
     `/conversations/${String(id)}/messages/receipts`,
@@ -82,8 +83,45 @@ async function createConversation(recipientId: number): Promise<number> {
   return res.data.data.id;
 }
 
+// Starts a new group of the caller and the chosen contacts. Resolves to its id.
+async function createGroup(group: NewGroup): Promise<number> {
+  const res = await api.post<ApiResponse<{ id: number }>, NewGroup>(
+    "/conversations/groups",
+    group,
+  );
+  if (!res.data.success || !res.data.data) {
+    throw new Error("Group could not be created");
+  }
+  return res.data.data.id;
+}
+
+// Renames a group; null clears the name.
+async function renameGroup(id: number, name: string | null): Promise<void> {
+  await api.patch<ApiResponse<unknown>, { name: string | null }>(
+    `/conversations/${String(id)}`,
+    { name },
+  );
+}
+
+// Adds the caller's contacts to the group. People already in it are skipped.
+async function addGroupMembers(id: number, memberIds: number[]): Promise<void> {
+  await api.post<ApiResponse<unknown>, { memberIds: number[] }>(
+    `/conversations/${String(id)}/members`,
+    { memberIds },
+  );
+}
+
+// Ends the caller's membership; the others keep the group.
+async function leaveGroup(id: number): Promise<void> {
+  await api.post<ApiResponse<unknown>>(`/conversations/${String(id)}/leave`);
+}
+
 export {
+  addGroupMembers,
   createConversation,
+  createGroup,
+  leaveGroup,
+  renameGroup,
   getConversations,
   getArchivedConversations,
   archiveConversation,

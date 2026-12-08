@@ -23,6 +23,13 @@ const api = {
   ): ApiResponse<TData> =>
     axios.put<TData, AxiosResponse<TData>, TBody>(endpoint, body, config),
 
+  patch: <TData = unknown, TBody = unknown>(
+    endpoint: string,
+    body?: TBody,
+    config?: AxiosRequestConfig<TBody>,
+  ): ApiResponse<TData> =>
+    axios.patch<TData, AxiosResponse<TData>, TBody>(endpoint, body, config),
+
   delete: <TData = unknown>(
     endpoint: string,
     config?: AxiosRequestConfig,

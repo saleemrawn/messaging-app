@@ -1,10 +1,10 @@
 import { useFetcher } from "react-router";
 import { ARCHIVE_PATH } from "../paths.ts";
 import type { ConversationSummary } from "../types.ts";
-import { formatFullName } from "../../../shared/utils/full-name.ts";
+import { getConversationTitle } from "../utils/conversation-title.ts";
 import { formatConversationTimestamp } from "../utils/format-conversation-timestamp.ts";
 import { getMessagePreview } from "../utils/message-preview.ts";
-import UserAvatar from "../../../shared/components/UserAvatar.tsx";
+import ConversationAvatar from "./ConversationAvatar.tsx";
 
 interface ArchivedConversationListItemProps {
   conversation: ConversationSummary;
@@ -19,8 +19,8 @@ function ArchivedConversationListItem({
 }: ArchivedConversationListItemProps) {
   // The action reports its outcome with a toast.
   const fetcher = useFetcher();
-  const { id, recipient, latestMessage, updatedAt } = conversation;
-  const fullName = formatFullName(recipient);
+  const { id, isGroup, latestMessage, updatedAt } = conversation;
+  const title = getConversationTitle(conversation);
   const timestamp = latestMessage?.createdAt ?? updatedAt;
   const isUnarchiving = fetcher.state !== "idle";
   const previewClassName = latestMessage
@@ -30,13 +30,9 @@ function ArchivedConversationListItem({
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
       <div className="flex items-center gap-3">
-        <UserAvatar
-          firstName={recipient.firstName}
-          lastName={recipient.lastName}
-          avatarUrl={recipient.avatarUrl}
-        />
+        <ConversationAvatar conversation={conversation} />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-ink">{fullName}</p>
+          <p className="truncate font-semibold text-ink">{title}</p>
           <p className={previewClassName}>
             {getMessagePreview(conversation, currentUserId)}
           </p>
@@ -50,7 +46,11 @@ function ArchivedConversationListItem({
             <button
               type="submit"
               disabled={isUnarchiving}
-              aria-label={`Unarchive conversation with ${fullName}`}
+              aria-label={
+                isGroup
+                  ? `Unarchive ${title}`
+                  : `Unarchive conversation with ${title}`
+              }
               className="rounded-lg border border-line-strong px-3 py-1 text-sm font-medium text-ink hover:bg-tint/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
             >
               {isUnarchiving ? "Unarchiving…" : "Unarchive"}

@@ -4,11 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { API_URL, server, unreadCountHandler } from "../../../test/server.ts";
 import { renderRoute } from "../../../test/render-route.tsx";
-import type {
-  ConversationDetail,
-  ConversationSummary,
-  Recipient,
-} from "../types.ts";
+import type { ConversationDetail, Recipient } from "../types.ts";
+import {
+  buildDirectConversation,
+  buildGroupConversation,
+  buildMessage,
+  toConversationSummary,
+} from "../test-fixtures.ts";
 
 const currentUser = {
   id: 1,
@@ -39,6 +41,7 @@ const PAST_DEBOUNCE_MS = 500;
 
 interface MockApiOptions {
   createStatus?: number;
+  createGroupStatus?: number;
   contacts?: Recipient[];
   contactsStatus?: number;
 }
@@ -54,49 +57,34 @@ function makeContacts(count: number): Recipient[] {
 }
 
 // An in-memory backend with one conversation (with Aisha). Lookup knows Aisha
-// and Jane; creating a conversation prepends an empty one, like the real API.
-// The saved contacts list is empty unless given.
+// and Jane; creating a conversation or a group prepends an empty one, like the
+// real API. The saved contacts list is empty unless given.
 function mockApi({
   createStatus = 201,
+  createGroupStatus = 201,
   contacts = [],
   contactsStatus = 200,
 }: MockApiOptions = {}) {
   let details: ConversationDetail[] = [
-    {
+    buildDirectConversation({
       id: 1,
       updatedAt: "2026-01-01T09:00:00.000Z",
-      recipient: aisha,
+      participant: aisha,
       messages: [
-        {
+        buildMessage({
           id: 1,
           content: "Hi John",
           createdAt: "2026-01-01T09:00:00.000Z",
-          senderId: aisha.id,
-          readAt: null,
-        },
+          sender: aisha,
+        }),
       ],
-    },
+    }),
   ];
   const lookupEmails: string[] = [];
   const createBodies: unknown[] = [];
-
-  const toSummary = (detail: ConversationDetail): ConversationSummary => {
-    const latest = detail.messages.at(-1);
-    return {
-      id: detail.id,
-      updatedAt: detail.updatedAt,
-      unreadCount: 0,
-      recipient: detail.recipient,
-      latestMessage: latest
-        ? {
-            id: latest.id,
-            content: latest.content,
-            createdAt: latest.createdAt,
-            senderId: latest.senderId,
-          }
-        : null,
-    };
-  };
+  const createGroupBodies: unknown[] = [];
+  const toSummary = (detail: ConversationDetail) =>
+    toConversationSummary(detail);
 
   server.use(
     http.get(`${API_URL}/auth/me`, () =>
@@ -136,6 +124,35 @@ function mockApi({
             { status: 404 },
           );
     }),
+    http.post(`${API_URL}/conversations/groups`, async ({ request }) => {
+      const body = (await request.json()) as {
+        memberIds: number[];
+        name?: string;
+      };
+      createGroupBodies.push(body);
+      if (createGroupStatus !== 201) {
+        return HttpResponse.json(
+          {
+            success: false,
+            message: "You can only add your contacts to a group",
+          },
+          { status: createGroupStatus },
+        );
+      }
+      const created = buildGroupConversation({
+        id: 4,
+        updatedAt: new Date().toISOString(),
+        name: body.name ?? null,
+        participants: [aisha, jane].filter(({ id }) =>
+          body.memberIds.includes(id),
+        ),
+      });
+      details = [created, ...details];
+      return HttpResponse.json(
+        { success: true, data: { id: created.id } },
+        { status: 201 },
+      );
+    }),
     http.post(`${API_URL}/conversations`, async ({ request }) => {
       const body = (await request.json()) as { recipientId: number };
       createBodies.push(body);
@@ -145,12 +162,11 @@ function mockApi({
           { status: createStatus },
         );
       }
-      const created: ConversationDetail = {
+      const created = buildDirectConversation({
         id: 3,
         updatedAt: new Date().toISOString(),
-        recipient: jane,
-        messages: [],
-      };
+        participant: jane,
+      });
       details = [created, ...details];
       return HttpResponse.json(
         { success: true, data: { id: created.id } },
@@ -159,7 +175,7 @@ function mockApi({
     }),
   );
 
-  return { lookupEmails, createBodies };
+  return { lookupEmails, createBodies, createGroupBodies };
 }
 
 async function openDialog() {
@@ -174,6 +190,19 @@ async function openDialog() {
 
 function getEmailInput(dialog: HTMLElement) {
   return within(dialog).getByLabelText("To");
+}
+
+function getSubmitButton(dialog: HTMLElement, name: string | RegExp) {
+  return within(dialog).getByRole("button", { name });
+}
+
+function getChipNames(dialog: HTMLElement): string[] {
+  const chips = within(dialog).queryByRole("list", { name: "Selected people" });
+  return chips
+    ? within(chips)
+        .getAllByRole("listitem")
+        .map((chip) => chip.textContent)
+    : [];
 }
 
 async function findContactsSection(dialog: HTMLElement) {
@@ -292,9 +321,11 @@ describe("new conversation dialog", () => {
 
     await user.type(getEmailInput(dialog), "jane.smith@email.com");
     const option = await within(dialog).findByRole("button", {
-      name: /jane smith.*jane\.smith@email\.com.*start conversation/i,
+      name: /jane smith.*jane\.smith@email\.com/i,
     });
     await user.click(option);
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    await user.click(getSubmitButton(dialog, "Start conversation"));
 
     expect(
       await screen.findByRole("heading", { level: 2, name: "Jane Smith" }),
@@ -310,13 +341,17 @@ describe("new conversation dialog", () => {
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
   });
 
-  test("starts the conversation when Enter is pressed on a found recipient", async () => {
+  test("adds a found recipient with Enter and clears the field for the next", async () => {
     const { createBodies } = mockApi();
     const { user, dialog, router } = await openDialog();
 
     await user.type(getEmailInput(dialog), "jane.smith@email.com");
     await within(dialog).findByRole("button", { name: /jane smith/i });
     await user.keyboard("{Enter}");
+
+    expect(getEmailInput(dialog)).toHaveValue("");
+    expect(getChipNames(dialog)).toEqual(["Jane Smith"]);
+    await user.click(getSubmitButton(dialog, "Start conversation"));
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/conversations/3");
@@ -331,10 +366,9 @@ describe("new conversation dialog", () => {
 
     await user.type(getEmailInput(dialog), "Aisha.Khan@email.com");
     await user.click(
-      await within(dialog).findByRole("button", {
-        name: /aisha khan.*message/i,
-      }),
+      await within(dialog).findByRole("button", { name: /aisha khan/i }),
     );
+    await user.click(getSubmitButton(dialog, "Message"));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -352,6 +386,7 @@ describe("new conversation dialog", () => {
     await user.click(
       await within(dialog).findByRole("button", { name: /jane smith/i }),
     );
+    await user.click(getSubmitButton(dialog, "Start conversation"));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Something broke",
@@ -371,11 +406,14 @@ describe("new conversation dialog contacts", () => {
 
     expect(options).toHaveLength(2);
     expect(options[0]).toHaveAccessibleName(
-      /aisha khan.*aisha\.khan@email\.com.*message/i,
+      /aisha khan.*aisha\.khan@email\.com/i,
     );
     expect(options[1]).toHaveAccessibleName(
-      /jane smith.*jane\.smith@email\.com.*start conversation/i,
+      /jane smith.*jane\.smith@email\.com/i,
     );
+    for (const option of options) {
+      expect(option).toHaveAttribute("aria-pressed", "false");
+    }
     expect(
       getEmailInput(dialog).compareDocumentPosition(section) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -391,6 +429,7 @@ describe("new conversation dialog contacts", () => {
     await user.click(
       await within(section).findByRole("button", { name: /aisha khan/i }),
     );
+    await user.click(getSubmitButton(dialog, "Message"));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -408,6 +447,7 @@ describe("new conversation dialog contacts", () => {
     await user.click(
       await within(section).findByRole("button", { name: /jane smith/i }),
     );
+    await user.click(getSubmitButton(dialog, "Start conversation"));
 
     expect(
       await screen.findByRole("heading", { level: 2, name: "Jane Smith" }),
@@ -429,13 +469,14 @@ describe("new conversation dialog contacts", () => {
       expect(within(section).getAllByRole("button")).toHaveLength(1);
     });
     expect(within(section).getByRole("button")).toHaveAccessibleName(
-      /jane smith.*start conversation/i,
+      /jane smith/i,
     );
     expect(
       within(dialog).queryByRole("list", { name: "Search results" }),
     ).not.toBeInTheDocument();
 
     await user.keyboard("{Enter}");
+    await user.click(getSubmitButton(dialog, "Start conversation"));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/conversations/3");
     });
@@ -537,5 +578,162 @@ describe("new conversation dialog contacts", () => {
     expect(
       within(section).queryByTestId("contacts-scroll-fade"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("new conversation dialog groups", () => {
+  test("can't start anything until someone is selected", async () => {
+    mockApi({ contacts: [aisha, jane] });
+    const { dialog } = await openDialog();
+    await findContactsSection(dialog);
+
+    expect(getSubmitButton(dialog, "Start conversation")).toBeDisabled();
+    expect(
+      within(dialog).queryByLabelText(/group name/i),
+    ).not.toBeInTheDocument();
+  });
+
+  test("selecting a second person reveals the group options and creates the group", async () => {
+    const { createBodies, createGroupBodies } = mockApi({
+      contacts: [aisha, jane],
+    });
+    const { user, dialog, router } = await openDialog();
+    const section = await findContactsSection(dialog);
+
+    await user.click(
+      await within(section).findByRole("button", { name: /aisha khan/i }),
+    );
+    expect(getSubmitButton(dialog, "Message")).toBeEnabled();
+
+    await user.click(
+      within(section).getByRole("button", { name: /jane smith/i }),
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: "New group" }),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/group name/i), "Book club");
+    await user.click(getSubmitButton(dialog, "Create group"));
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Book club" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/conversations/4");
+    expect(createGroupBodies).toEqual([
+      { memberIds: [2, 4], name: "Book club" },
+    ]);
+    expect(createBodies).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("leaves out a blank group name", async () => {
+    const { createGroupBodies } = mockApi({ contacts: [aisha, jane] });
+    const { user, dialog } = await openDialog();
+    const section = await findContactsSection(dialog);
+    await user.click(
+      await within(section).findByRole("button", { name: /aisha khan/i }),
+    );
+    await user.click(
+      within(section).getByRole("button", { name: /jane smith/i }),
+    );
+
+    await user.type(within(dialog).getByLabelText(/group name/i), "   ");
+    await user.click(getSubmitButton(dialog, "Create group"));
+
+    await waitFor(() => {
+      expect(createGroupBodies).toEqual([{ memberIds: [2, 4] }]);
+    });
+  });
+
+  test("deselecting back to one person hides the group options", async () => {
+    mockApi({ contacts: [aisha, jane] });
+    const { user, dialog } = await openDialog();
+    const section = await findContactsSection(dialog);
+    const aishaOption = await within(section).findByRole("button", {
+      name: /aisha khan/i,
+    });
+    await user.click(aishaOption);
+    await user.click(
+      within(section).getByRole("button", { name: /jane smith/i }),
+    );
+    expect(within(dialog).getByLabelText(/group name/i)).toBeInTheDocument();
+
+    await user.click(aishaOption);
+
+    expect(aishaOption).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(dialog).queryByLabelText(/group name/i),
+    ).not.toBeInTheDocument();
+    expect(getSubmitButton(dialog, "Start conversation")).toBeEnabled();
+    expect(
+      screen.getByRole("dialog", { name: "New conversation" }),
+    ).toBeInTheDocument();
+  });
+
+  test("keeps selections while searching and removes them with their chips", async () => {
+    mockApi({ contacts: [aisha, jane] });
+    const { user, dialog } = await openDialog();
+    const section = await findContactsSection(dialog);
+    await user.click(
+      await within(section).findByRole("button", { name: /aisha khan/i }),
+    );
+
+    await user.type(getEmailInput(dialog), "jane.smith@email.com");
+    await waitFor(() => {
+      expect(within(section).getAllByRole("button")).toHaveLength(1);
+    });
+    await user.click(
+      within(section).getByRole("button", { name: /jane smith/i }),
+    );
+    expect(getChipNames(dialog)).toEqual(["Aisha Khan", "Jane Smith"]);
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove Aisha Khan" }),
+    );
+
+    expect(getChipNames(dialog)).toEqual(["Jane Smith"]);
+  });
+
+  test("won't create a group with someone who isn't a contact", async () => {
+    const { createGroupBodies } = mockApi({ contacts: [aisha] });
+    const { user, dialog } = await openDialog();
+    const section = await findContactsSection(dialog);
+    await user.click(
+      await within(section).findByRole("button", { name: /aisha khan/i }),
+    );
+
+    await user.type(getEmailInput(dialog), "jane.smith@email.com");
+    const results = await within(dialog).findByRole("list", {
+      name: "Search results",
+    });
+    await user.click(
+      within(results).getByRole("button", { name: /jane smith/i }),
+    );
+
+    const createButton = getSubmitButton(dialog, "Create group");
+    expect(createButton).toBeDisabled();
+    expect(createButton).toHaveAccessibleDescription(
+      "Groups can only include your contacts. Add Jane Smith as a contact first.",
+    );
+    expect(createGroupBodies).toEqual([]);
+  });
+
+  test("shows an error and stays open when the group can't be created", async () => {
+    mockApi({ contacts: [aisha, jane], createGroupStatus: 400 });
+    const { user, dialog, router } = await openDialog();
+    const section = await findContactsSection(dialog);
+    await user.click(
+      await within(section).findByRole("button", { name: /aisha khan/i }),
+    );
+    await user.click(
+      within(section).getByRole("button", { name: /jane smith/i }),
+    );
+
+    await user.click(getSubmitButton(dialog, "Create group"));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "You can only add your contacts to a group",
+    );
+    expect(router.state.location.pathname).toBe("/conversations/1");
   });
 });

@@ -37,46 +37,54 @@ const conversations: ConversationSummary[] = [
     id: 2,
     updatedAt: todayAt(10, 0),
     unreadCount: 3,
-    recipient: {
+    isGroup: false,
+    name: null,
+    participants: [{
       id: 3,
       firstName: "Phillipe",
       lastName: "Doe",
       avatarUrl: null,
-    },
+    }],
     latestMessage: {
       id: 4,
       content: "Are we still on for tomorrow?",
       createdAt: todayAt(10, 0),
       senderId: 3,
+      senderFirstName: "Phillipe",
     },
   },
   {
     id: 1,
     updatedAt: yesterdayAtNoon(),
     unreadCount: 0,
-    recipient: {
+    isGroup: false,
+    name: null,
+    participants: [{
       id: 2,
       firstName: "Aisha",
       lastName: "Khan",
       avatarUrl: null,
-    },
+    }],
     latestMessage: {
       id: 2,
       content: "See you then",
       createdAt: yesterdayAtNoon(),
       senderId: 1,
+      senderFirstName: "John",
     },
   },
   {
     id: 3,
     updatedAt: new Date(2023, 5, 12, 9, 0).toISOString(),
     unreadCount: 1,
-    recipient: {
+    isGroup: false,
+    name: null,
+    participants: [{
       id: 4,
       firstName: "Jane",
       lastName: "Smith",
       avatarUrl: null,
-    },
+    }],
     latestMessage: null,
   },
 ];
@@ -104,8 +112,13 @@ function mockApi({
             success: true,
             data: {
               id: summary.id,
+              isGroup: summary.isGroup,
+              name: summary.name,
               updatedAt: summary.updatedAt,
-              recipient: summary.recipient,
+              participants: summary.participants.map((participant) => ({
+                ...participant,
+                email: `${participant.firstName.toLowerCase()}@email.com`,
+              })),
               messages: [],
             },
           })

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toApiUrl } from "../api/api-url.ts";
 
-type AvatarSize = "sm" | "md" | "lg" | "xl";
+type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 interface UserAvatarProps {
   firstName: string;
@@ -10,9 +10,12 @@ interface UserAvatarProps {
   // initials instead.
   avatarUrl?: string | null;
   size?: AvatarSize;
+  // Extra classes for the circle, e.g. a ring where avatars overlap.
+  className?: string;
 }
 
 const SIZE_CLASSES: Record<AvatarSize, string> = {
+  xs: "size-8 text-[11px]",
   sm: "size-9 text-xs",
   md: "size-11 text-sm",
   lg: "size-24 text-3xl",
@@ -29,6 +32,7 @@ function UserAvatar({
   lastName,
   avatarUrl = null,
   size = "md",
+  className = "",
 }: UserAvatarProps) {
   // Remembers which URL failed, so a new photo gets a fresh attempt.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -37,7 +41,7 @@ function UserAvatar({
   return (
     <span
       aria-hidden="true"
-      className={`flex ${SIZE_CLASSES[size]} shrink-0 items-center justify-center overflow-hidden rounded-full bg-tint font-semibold text-brand`}
+      className={`flex ${SIZE_CLASSES[size]} shrink-0 items-center justify-center overflow-hidden rounded-full bg-tint font-semibold text-brand ${className}`}
     >
       {isShowingPhoto ? (
         <img

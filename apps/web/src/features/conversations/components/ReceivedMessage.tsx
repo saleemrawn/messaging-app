@@ -1,7 +1,4 @@
-import type {
-  ConversationMessage,
-  ConversationRecipient,
-} from "../types.ts";
+import type { ConversationMessage } from "../types.ts";
 import { formatFullName } from "../../../shared/utils/full-name.ts";
 import { formatMessageTimestamp } from "../utils/format-message-timestamp.ts";
 import MessageBubble from "./MessageBubble.tsx";
@@ -9,11 +6,11 @@ import UserAvatar from "../../../shared/components/UserAvatar.tsx";
 
 interface ReceivedMessageProps {
   message: ConversationMessage;
-  sender: ConversationRecipient;
 }
 
-// The other participant's message: avatar on the left, then name, bubble, time.
-function ReceivedMessage({ message, sender }: ReceivedMessageProps) {
+// Someone else's message: their avatar on the left, then name, bubble, time.
+function ReceivedMessage({ message }: ReceivedMessageProps) {
+  const { sender } = message;
   return (
     <li className="flex max-w-[70%] items-start gap-3 self-start">
       <UserAvatar

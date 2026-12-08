@@ -1,6 +1,7 @@
 import type { UserSummary } from "../users/types.ts";
 
-interface ConversationRecipient {
+// Another member of a conversation, as the caller sees them.
+interface ConversationParticipant {
   id: number;
   firstName: string;
   lastName: string;
@@ -8,7 +9,7 @@ interface ConversationRecipient {
 }
 
 // The detail view also shows how to reach them.
-interface ConversationDetailRecipient extends ConversationRecipient {
+interface ConversationDetailParticipant extends ConversationParticipant {
   email: string;
 }
 
@@ -17,13 +18,24 @@ interface LatestMessage {
   content: string;
   createdAt: string;
   senderId: number;
+  // Kept with the message, so a preview still names a member who has left.
+  senderFirstName: string;
 }
 
-interface ConversationSummary {
+// What every conversation shape shares, for titles and avatars.
+interface ConversationIdentity {
+  isGroup: boolean;
+  // Groups only; null shows the members' first names instead.
+  name: string | null;
+  // Every other current member, by first name. A two-person conversation has
+  // exactly one; a group everyone else has left has none.
+  participants: ConversationParticipant[];
+}
+
+interface ConversationSummary extends ConversationIdentity {
   id: number;
   updatedAt: string;
   unreadCount: number;
-  recipient: ConversationRecipient;
   latestMessage: LatestMessage | null;
 }
 
@@ -32,14 +44,16 @@ interface ConversationMessage {
   content: string;
   createdAt: string;
   senderId: number;
-  // When the other participant read it; null while unread.
-  readAt: string | null;
+  // Included per message, so senders who have left still render.
+  sender: ConversationParticipant;
+  // Accounts that have read it, never including the sender.
+  readBy: number[];
 }
 
-interface ConversationDetail {
+interface ConversationDetail extends ConversationIdentity {
   id: number;
   updatedAt: string;
-  recipient: ConversationDetailRecipient;
+  participants: ConversationDetailParticipant[];
   messages: ConversationMessage[];
 }
 
@@ -48,16 +62,22 @@ type Recipient = UserSummary;
 
 interface NewMessage {
   content: string;
-  recipientId: number;
+}
+
+interface NewGroup {
+  memberIds: number[];
+  name?: string;
 }
 
 export type {
-  ConversationRecipient,
-  ConversationDetailRecipient,
+  ConversationParticipant,
+  ConversationDetailParticipant,
+  ConversationIdentity,
   ConversationSummary,
   ConversationDetail,
   ConversationMessage,
   LatestMessage,
+  NewGroup,
   NewMessage,
   Recipient,
 };

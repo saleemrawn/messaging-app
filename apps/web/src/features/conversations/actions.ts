@@ -4,8 +4,12 @@ import {
   parseApiError,
 } from "../../shared/api/api-errors.ts";
 import {
+  addGroupMembers,
   archiveConversation,
   createConversation,
+  createGroup,
+  leaveGroup,
+  renameGroup,
   sendMessage,
   unarchiveConversation,
 } from "./conversation-service.ts";
@@ -25,6 +29,11 @@ const UNARCHIVE_FAILED_ERROR =
 const ARCHIVE_FAILED_ERROR =
   "Couldn't archive the conversation. Please try again.";
 const ADD_CONTACT_FAILED_ERROR = "Couldn't add the contact. Please try again.";
+const RENAME_FAILED_ERROR = "Couldn't rename the group. Please try again.";
+const ADD_MEMBERS_FAILED_ERROR = "Couldn't add them to the group. Please try again.";
+const NO_MEMBERS_ERROR = "Choose at least one contact to add";
+const LEAVE_FAILED_ERROR = "Couldn't leave the group. Please try again.";
+const LEFT_GROUP_MESSAGE = "You left the group";
 const UNARCHIVED_MESSAGE = "Conversation moved to Messages";
 const ARCHIVED_MESSAGE = "Conversation archived";
 
@@ -45,6 +54,13 @@ interface CreateConversationResult {
   ok: false;
   error: string;
 }
+// Group dialog forms show failures inline: a toast would sit under the modal.
+type GroupFormResult = { ok: true } | { ok: false; error: string };
+// Success redirects to the list, so only failures carry data.
+interface LeaveGroupResult {
+  ok: false;
+  error: string;
+}
 
 function formString(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -53,6 +69,18 @@ function formString(formData: FormData, name: string): string {
 
 function isPositiveInteger(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0;
+}
+
+// Every value of a repeated id field, or null if any isn't a valid id.
+function formIds(formData: FormData, name: string): number[] | null {
+  const ids = formData
+    .getAll(name)
+    .map((value) => (typeof value === "string" ? Number(value) : NaN));
+  return ids.every(isPositiveInteger) ? ids : null;
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return parseApiError(error).message ?? fallback;
 }
 
 // Posts the composer's message. The router revalidates the page loader
@@ -64,15 +92,14 @@ async function sendMessageAction({
   const formData = await request.formData();
   const content = formString(formData, "content").trim();
   const conversationId = Number(params.conversationId);
-  const recipientId = Number(formString(formData, "recipientId"));
 
   if (!content) return { ok: false, error: EMPTY_MESSAGE_ERROR };
-  if (!isPositiveInteger(conversationId) || !isPositiveInteger(recipientId)) {
+  if (!isPositiveInteger(conversationId)) {
     return { ok: false, error: SEND_FAILED_ERROR };
   }
 
   try {
-    await sendMessage(conversationId, { content, recipientId });
+    await sendMessage(conversationId, { content });
     return { ok: true };
   } catch (error: unknown) {
     if (isUnauthorizedError(error)) return redirect("/login");
@@ -84,27 +111,33 @@ async function sendMessageAction({
   }
 }
 
-// Starts (or reopens) a conversation with the chosen recipient. The redirect
-// navigates the page there and revalidates its loader, which refreshes the
-// conversation list and the viewer together.
+// Starts (or reopens) a two-person conversation with one recipient, or starts
+// a group with two or more, optionally named. The redirect navigates the page
+// there and revalidates its loader, which refreshes the conversation list and
+// the viewer together.
 async function createConversationAction({
   request,
 }: ActionFunctionArgs): Promise<CreateConversationResult | Response> {
   const formData = await request.formData();
-  const recipientId = Number(formString(formData, "recipientId"));
-  if (!isPositiveInteger(recipientId)) {
+  const recipientIds = formIds(formData, "recipientId");
+  const name = formString(formData, "name").trim();
+  if (!recipientIds || recipientIds.length === 0) {
     return { ok: false, error: CREATE_FAILED_ERROR };
   }
+  const [firstRecipientId] = recipientIds;
 
   try {
-    const id = await createConversation(recipientId);
+    const id =
+      recipientIds.length === 1
+        ? await createConversation(firstRecipientId)
+        : await createGroup({
+            memberIds: recipientIds,
+            ...(name && { name }),
+          });
     return redirect(conversationPath(id));
   } catch (error: unknown) {
     if (isUnauthorizedError(error)) return redirect("/login");
-    return {
-      ok: false,
-      error: parseApiError(error).message ?? CREATE_FAILED_ERROR,
-    };
+    return { ok: false, error: errorMessage(error, CREATE_FAILED_ERROR) };
   }
 }
 
@@ -189,7 +222,81 @@ async function addRecipientContactAction({
   }
 }
 
+// Renames the open group; a blank name clears it. The router revalidates the
+// page loader afterwards, which shows the new title.
+async function renameGroupAction({
+  params,
+  request,
+}: ActionFunctionArgs): Promise<GroupFormResult | Response> {
+  const formData = await request.formData();
+  const conversationId = Number(params.conversationId);
+  const name = formString(formData, "name").trim();
+  if (!isPositiveInteger(conversationId)) {
+    return { ok: false, error: RENAME_FAILED_ERROR };
+  }
+
+  try {
+    await renameGroup(conversationId, name || null);
+    return { ok: true };
+  } catch (error: unknown) {
+    if (isUnauthorizedError(error)) return redirect("/login");
+    const { message, fieldErrors } = parseApiError(error);
+    return {
+      ok: false,
+      error: fieldErrors.name ?? message ?? RENAME_FAILED_ERROR,
+    };
+  }
+}
+
+// Adds the chosen contacts to the open group. The router revalidates the page
+// loader afterwards, which lists them as members.
+async function addGroupMembersAction({
+  params,
+  request,
+}: ActionFunctionArgs): Promise<GroupFormResult | Response> {
+  const formData = await request.formData();
+  const conversationId = Number(params.conversationId);
+  const memberIds = formIds(formData, "memberId");
+  if (!isPositiveInteger(conversationId) || !memberIds) {
+    return { ok: false, error: ADD_MEMBERS_FAILED_ERROR };
+  }
+  if (memberIds.length === 0) return { ok: false, error: NO_MEMBERS_ERROR };
+
+  try {
+    await addGroupMembers(conversationId, memberIds);
+    return { ok: true };
+  } catch (error: unknown) {
+    if (isUnauthorizedError(error)) return redirect("/login");
+    return { ok: false, error: errorMessage(error, ADD_MEMBERS_FAILED_ERROR) };
+  }
+}
+
+// Leaves the open group and returns to the list, replacing the history entry
+// so Back doesn't land on a group the caller can no longer open. The dialog
+// unmounts with the navigation, so the toast isn't hidden behind it.
+async function leaveGroupAction({
+  params,
+}: ActionFunctionArgs): Promise<LeaveGroupResult | Response> {
+  const conversationId = Number(params.conversationId);
+  if (!isPositiveInteger(conversationId)) {
+    return { ok: false, error: LEAVE_FAILED_ERROR };
+  }
+
+  try {
+    await leaveGroup(conversationId);
+  } catch (error: unknown) {
+    if (isUnauthorizedError(error)) return redirect("/login");
+    return { ok: false, error: errorMessage(error, LEAVE_FAILED_ERROR) };
+  }
+
+  showSuccessToast(LEFT_GROUP_MESSAGE);
+  return replace(CONVERSATIONS_PATH);
+}
+
 export {
+  renameGroupAction,
+  addGroupMembersAction,
+  leaveGroupAction,
   sendMessageAction,
   createConversationAction,
   unarchiveConversationAction,
@@ -197,6 +304,8 @@ export {
   addRecipientContactAction,
 };
 export type {
+  GroupFormResult,
+  LeaveGroupResult,
   SendMessageResult,
   CreateConversationResult,
   UnarchiveConversationResult,

@@ -1,18 +1,28 @@
-import { Archive, ChevronLeft, UserCheck, UserPlus } from "lucide-react";
-import { Link, useFetcher } from "react-router";
+import { useRef, useState } from "react";
+import {
+  Archive,
+  ChevronLeft,
+  UserCheck,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { Link, useFetcher, useLocation } from "react-router";
 import {
   CONVERSATIONS_PATH,
   addRecipientContactPath,
   archiveConversationPath,
 } from "../paths.ts";
 import { useIsSplitView } from "../split-view.ts";
-import type { ConversationDetailRecipient } from "../types.ts";
-import { formatFullName } from "../../../shared/utils/full-name.ts";
-import UserAvatar from "../../../shared/components/UserAvatar.tsx";
+import type {
+  ConversationDetail,
+  ConversationDetailParticipant,
+} from "../types.ts";
+import { getConversationTitle } from "../utils/conversation-title.ts";
+import ConversationAvatar from "./ConversationAvatar.tsx";
+import GroupDetailsDialog from "./GroupDetailsDialog.tsx";
 
 interface ConversationHeaderProps {
-  conversationId: number;
-  recipient: ConversationDetailRecipient;
+  conversation: ConversationDetail;
   headingId: string;
   isRecipientContact: boolean;
   // Opened once this conversation is archived in split view; null, or
@@ -31,22 +41,110 @@ function getAddContactLabel(isContact: boolean, isAdding: boolean): string {
   return isAdding ? "Adding…" : "Add contact";
 }
 
-function ConversationHeader({
+// Counts the caller too.
+function formatMemberCount(participants: unknown[]): string {
+  const count = participants.length + 1;
+  return `${String(count)} ${count === 1 ? "member" : "members"}`;
+}
+
+interface AddContactButtonProps {
+  conversationId: number;
+  participant: ConversationDetailParticipant;
+  isContact: boolean;
+}
+
+// Saves the other person in a two-person conversation as a contact.
+function AddContactButton({
   conversationId,
-  recipient,
+  participant,
+  isContact,
+}: AddContactButtonProps) {
+  // Reports failures with a toast.
+  const fetcher = useFetcher();
+  const isAdding = fetcher.state !== "idle";
+  const ContactIcon = isContact ? UserCheck : UserPlus;
+
+  return (
+    <fetcher.Form
+      method="post"
+      action={addRecipientContactPath(conversationId)}
+      className="shrink-0"
+    >
+      <input type="hidden" name="recipientId" value={participant.id} />
+      <button
+        type="submit"
+        disabled={isContact || isAdding}
+        className={HEADER_BUTTON_CLASS}
+      >
+        <ContactIcon aria-hidden="true" className={HEADER_ICON_CLASS} />
+        <span className={HEADER_LABEL_CLASS}>
+          {getAddContactLabel(isContact, isAdding)}
+        </span>
+      </button>
+    </fetcher.Form>
+  );
+}
+
+// Opens the group details dialog, which closes on any navigation (including
+// leaving the group) and hands focus back to this button when dismissed.
+function GroupDetailsButton({
+  conversation,
+}: {
+  conversation: ConversationDetail;
+}) {
+  const { key: locationKey } = useLocation();
+  const [dialogLocationKey, setDialogLocationKey] = useState<string | null>(
+    null,
+  );
+  if (dialogLocationKey !== null && dialogLocationKey !== locationKey) {
+    setDialogLocationKey(null);
+  }
+  const isDialogOpen = dialogLocationKey === locationKey;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  function closeDialog() {
+    setDialogLocationKey(null);
+    buttonRef.current?.focus();
+  }
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setDialogLocationKey(locationKey);
+        }}
+        className={`${HEADER_BUTTON_CLASS} shrink-0`}
+      >
+        <Users aria-hidden="true" className={HEADER_ICON_CLASS} />
+        <span className={HEADER_LABEL_CLASS}>Group details</span>
+      </button>
+      {isDialogOpen && (
+        <GroupDetailsDialog conversation={conversation} onClose={closeDialog} />
+      )}
+    </>
+  );
+}
+
+function ConversationHeader({
+  conversation,
   headingId,
   isRecipientContact,
   nextConversationId,
 }: ConversationHeaderProps) {
+  const { id: conversationId, isGroup, participants } = conversation;
   const isSplit = useIsSplitView();
   // Single-column view returns to the list after archiving, not the next one.
   const archiveNextId = isSplit ? nextConversationId : null;
-  // Both actions report their outcome with a toast.
-  const fetcher = useFetcher();
-  const contactFetcher = useFetcher();
-  const isArchiving = fetcher.state !== "idle";
-  const isAddingContact = contactFetcher.state !== "idle";
-  const ContactIcon = isRecipientContact ? UserCheck : UserPlus;
+  // Reports its outcome with a toast.
+  const archiveFetcher = useFetcher();
+  const isArchiving = archiveFetcher.state !== "idle";
+  const participant = participants.at(0);
+  const subtitle = isGroup
+    ? formatMemberCount(participants)
+    : (participant?.email ?? "");
 
   return (
     <header className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:px-8 sm:py-7">
@@ -60,38 +158,28 @@ function ConversationHeader({
             <ChevronLeft aria-hidden="true" strokeWidth={1.5} />
           </Link>
         )}
-        <UserAvatar
-          firstName={recipient.firstName}
-          lastName={recipient.lastName}
-          avatarUrl={recipient.avatarUrl}
-        />
+        <ConversationAvatar conversation={conversation} />
         <div className="min-w-0 flex-1">
           <h2
             id={headingId}
             className="truncate font-serif text-[22px] text-ink"
           >
-            {formatFullName(recipient)}
+            {getConversationTitle(conversation)}
           </h2>
-          <p className="truncate text-xs text-muted">{recipient.email}</p>
+          <p className="truncate text-xs text-muted">{subtitle}</p>
         </div>
-        <contactFetcher.Form
-          method="post"
-          action={addRecipientContactPath(conversationId)}
-          className="shrink-0"
-        >
-          <input type="hidden" name="recipientId" value={recipient.id} />
-          <button
-            type="submit"
-            disabled={isRecipientContact || isAddingContact}
-            className={HEADER_BUTTON_CLASS}
-          >
-            <ContactIcon aria-hidden="true" className={HEADER_ICON_CLASS} />
-            <span className={HEADER_LABEL_CLASS}>
-              {getAddContactLabel(isRecipientContact, isAddingContact)}
-            </span>
-          </button>
-        </contactFetcher.Form>
-        <fetcher.Form
+        {isGroup ? (
+          <GroupDetailsButton conversation={conversation} />
+        ) : (
+          participant && (
+            <AddContactButton
+              conversationId={conversationId}
+              participant={participant}
+              isContact={isRecipientContact}
+            />
+          )
+        )}
+        <archiveFetcher.Form
           method="post"
           action={archiveConversationPath(conversationId)}
           className="shrink-0"
@@ -113,7 +201,7 @@ function ConversationHeader({
               {isArchiving ? "Archiving…" : "Archive"}
             </span>
           </button>
-        </fetcher.Form>
+        </archiveFetcher.Form>
       </div>
     </header>
   );

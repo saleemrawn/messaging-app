@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { ConversationDetail } from "../types.ts";
+import { getReadLabel } from "../utils/read-label.ts";
 import ReceivedMessage from "./ReceivedMessage.tsx";
 import SentMessage from "./SentMessage.tsx";
 
@@ -10,7 +11,10 @@ interface MessageListProps {
 
 function MessageList({ conversation, currentUserId }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { id, messages, recipient } = conversation;
+  const { id, isGroup, messages, participants } = conversation;
+  const emptyGreeting = isGroup
+    ? "Say hello to the group!"
+    : `Say hello to ${participants.at(0)?.firstName ?? "them"}!`;
   const messageCount = messages.length;
 
   // Pin to the newest message when a conversation opens or a message arrives
@@ -34,19 +38,19 @@ function MessageList({ conversation, currentUserId }: MessageListProps) {
     >
       {messageCount === 0 ? (
         <p className="py-8 text-center text-sm text-muted">
-          No messages yet. Say hello to {recipient.firstName}!
+          No messages yet. {emptyGreeting}
         </p>
       ) : (
         <ol className="flex flex-col gap-7">
           {messages.map((message) =>
             message.senderId === currentUserId ? (
-              <SentMessage key={message.id} message={message} />
-            ) : (
-              <ReceivedMessage
+              <SentMessage
                 key={message.id}
                 message={message}
-                sender={recipient}
+                readLabel={getReadLabel(message, conversation)}
               />
+            ) : (
+              <ReceivedMessage key={message.id} message={message} />
             ),
           )}
         </ol>

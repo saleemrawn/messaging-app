@@ -1,10 +1,11 @@
 import { http, HttpResponse } from "msw";
 import { API_URL, server, unreadCountHandler } from "../../test/server.ts";
 import type { Contact } from "./types.ts";
-import type {
-  ConversationDetail,
-  ConversationSummary,
-} from "../conversations/types.ts";
+import type { ConversationDetail } from "../conversations/types.ts";
+import {
+  buildDirectConversation,
+  toConversationSummary,
+} from "../conversations/test-fixtures.ts";
 
 const currentUser = {
   id: 1,
@@ -59,20 +60,11 @@ function byName(a: Contact, b: Contact): number {
 }
 
 function toConversationDetail(recipient: Contact): ConversationDetail {
-  return {
+  return buildDirectConversation({
     id: CONVERSATION_ID_OFFSET + recipient.id,
     updatedAt: new Date().toISOString(),
-    recipient,
-    messages: [],
-  };
-}
-
-function toConversationSummary({
-  id,
-  updatedAt,
-  recipient,
-}: ConversationDetail): ConversationSummary {
-  return { id, updatedAt, unreadCount: 0, recipient, latestMessage: null };
+    participant: recipient,
+  });
 }
 
 // An in-memory contacts list that behaves like the real API: adding inserts in
