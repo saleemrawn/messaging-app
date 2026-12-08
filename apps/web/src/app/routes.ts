@@ -16,6 +16,7 @@ import {
 } from "../features/conversations/loaders.ts";
 import {
   addGroupMembersAction,
+  addMemberContactAction,
   leaveGroupAction,
   renameGroupAction,
   addRecipientContactAction,
@@ -29,6 +30,7 @@ import {
   ARCHIVE_CONVERSATION_PATH,
   ARCHIVE_PATH,
   CONVERSATIONS_PATH,
+  GROUP_MEMBER_CONTACT_PATH,
   GROUP_MEMBERS_PATH,
   LEAVE_GROUP_PATH,
   MESSAGES_ROUTE_PATH,
@@ -109,6 +111,10 @@ const routes: RouteObject[] = [
                 action: renameGroupAction,
               },
               { path: GROUP_MEMBERS_PATH, action: addGroupMembersAction },
+              {
+                path: GROUP_MEMBER_CONTACT_PATH,
+                action: addMemberContactAction,
+              },
               { path: LEAVE_GROUP_PATH, action: leaveGroupAction },
               {
                 id: MESSAGES_ROUTE_ID,

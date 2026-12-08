@@ -28,6 +28,9 @@ const ADD_RECIPIENT_CONTACT_PATH = `${CONVERSATIONS_PATH}/:conversationId/contac
 const RENAME_GROUP_PATH = `${CONVERSATIONS_PATH}/:conversationId/name`;
 const GROUP_MEMBERS_PATH = `${CONVERSATIONS_PATH}/:conversationId/members`;
 const LEAVE_GROUP_PATH = `${CONVERSATIONS_PATH}/:conversationId/leave`;
+// Saves a group member as a contact. Under the members route but two segments
+// deeper than MESSAGES_ROUTE_PATH, so neither matches the other's URLs.
+const GROUP_MEMBER_CONTACT_PATH = `${GROUP_MEMBERS_PATH}/contact`;
 
 // Top-level rather than under CONVERSATIONS_PATH, where the Messages nav link
 // would match it and show as active too.
@@ -53,14 +56,20 @@ function groupMembersPath(id: number): string {
   return `${conversationPath(id)}/members`;
 }
 
+function groupMemberContactPath(id: number): string {
+  return `${groupMembersPath(id)}/contact`;
+}
+
 function leaveGroupPath(id: number): string {
   return `${conversationPath(id)}/leave`;
 }
 
 export {
+  GROUP_MEMBER_CONTACT_PATH,
   GROUP_MEMBERS_PATH,
   LEAVE_GROUP_PATH,
   RENAME_GROUP_PATH,
+  groupMemberContactPath,
   groupMembersPath,
   leaveGroupPath,
   renameGroupPath,

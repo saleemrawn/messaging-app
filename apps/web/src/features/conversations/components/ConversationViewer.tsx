@@ -7,7 +7,8 @@ import MessageList from "./MessageList.tsx";
 interface ConversationViewerProps {
   conversation: ConversationDetail;
   currentUserId: number;
-  isRecipientContact: boolean;
+  // Account ids of the caller's contacts.
+  contactIds: number[];
   // Shown after this conversation is archived; null when it's the only one.
   nextConversationId: number | null;
 }
@@ -17,7 +18,7 @@ interface ConversationViewerProps {
 function ConversationViewer({
   conversation,
   currentUserId,
-  isRecipientContact,
+  contactIds,
   nextConversationId,
 }: ConversationViewerProps) {
   const headingId = useId();
@@ -30,7 +31,7 @@ function ConversationViewer({
       <ConversationHeader
         conversation={conversation}
         headingId={headingId}
-        isRecipientContact={isRecipientContact}
+        contactIds={contactIds}
         nextConversationId={nextConversationId}
       />
       <MessageList conversation={conversation} currentUserId={currentUserId} />

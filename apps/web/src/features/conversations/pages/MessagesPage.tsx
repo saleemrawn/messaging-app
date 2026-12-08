@@ -23,7 +23,7 @@ function getPendingScreen(pendingPathname: string | null): PendingScreen {
 
 function MessagesPage() {
   const data = useLoaderData<MessagesPageData>();
-  const { conversations, conversation, isRecipientContact } = data;
+  const { conversations, conversation, contactIds } = data;
   // Lives here, not in the list, so it keeps running while single-column view
   // shows an open conversation instead of the list.
   const { isRefreshing, refresh } = useConversationUpdates(data);
@@ -49,7 +49,7 @@ function MessagesPage() {
       key={conversation.id}
       conversation={conversation}
       currentUserId={currentUser.id}
-      isRecipientContact={isRecipientContact}
+      contactIds={contactIds}
       nextConversationId={getNextConversationId(conversations, conversation.id)}
     />
   );

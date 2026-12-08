@@ -4,22 +4,26 @@ import type { ConversationDetail } from "../types.ts";
 import { getConversationTitle } from "../utils/conversation-title.ts";
 import { useCurrentUser } from "../../auth/use-current-user.ts";
 import { formatFullName } from "../../../shared/utils/full-name.ts";
-import UserAvatar from "../../../shared/components/UserAvatar.tsx";
 import AddGroupMembers from "./AddGroupMembers.tsx";
+import AddMemberContactButton from "./AddMemberContactButton.tsx";
+import GroupMemberItem from "./GroupMemberItem.tsx";
 import LeaveGroupSection from "./LeaveGroupSection.tsx";
 import RenameGroupForm from "./RenameGroupForm.tsx";
 
 interface GroupDetailsDialogProps {
   conversation: ConversationDetail;
+  // Account ids of the caller's contacts; other members get Add contact.
+  contactIds: ReadonlySet<number>;
   // Called once the dialog has closed itself (close button, Escape, backdrop).
   // Leaving the group navigates away, which unmounts it without calling this.
   onClose: () => void;
 }
 
-// Rename the group, see and add members, or leave. Everything shows its
+// Rename the group, see and add members, save members as contacts, or leave. Everything shows its
 // outcome inside the dialog: a toast would sit under the modal's top layer.
 function GroupDetailsDialog({
   conversation,
+  contactIds,
   onClose,
 }: GroupDetailsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -29,13 +33,15 @@ function GroupDetailsDialog({
   const currentUser = useCurrentUser();
   const { id, name, participants } = conversation;
   const memberIds = new Set([currentUser.id, ...participants.map((p) => p.id)]);
-  const members = [
-    { ...currentUser, label: `${formatFullName(currentUser)} (you)` },
-    ...participants.map((participant) => ({
-      ...participant,
-      label: formatFullName(participant),
-    })),
-  ];
+  const you = {
+    ...currentUser,
+    label: `${formatFullName(currentUser)} (you)`,
+  };
+  const others = participants.map((participant) => ({
+    ...participant,
+    label: formatFullName(participant),
+  }));
+  const memberCount = others.length + 1;
 
   // showModal() gives focus containment, an inert page behind and Escape.
   // Focus starts on Close rather than the name field, so opening the dialog
@@ -92,28 +98,26 @@ function GroupDetailsDialog({
           className="flex flex-col gap-2"
         >
           <h3 id={membersHeadingId} className="text-sm font-medium">
-            Members ({members.length})
+            Members ({memberCount})
           </h3>
           <ul
             aria-labelledby={membersHeadingId}
             className="flex max-h-64 flex-col gap-1 overflow-y-auto"
           >
-            {members.map((member) => (
-              <li key={member.id} className="flex items-center gap-3 px-1 py-2">
-                <UserAvatar
-                  firstName={member.firstName}
-                  lastName={member.lastName}
-                  avatarUrl={member.avatarUrl}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-ink">
-                    {member.label}
-                  </span>
-                  <span className="block truncate text-sm text-muted">
-                    {member.email}
-                  </span>
-                </span>
-              </li>
+            <GroupMemberItem {...you} />
+            {others.map((member) => (
+              <GroupMemberItem
+                key={member.id}
+                {...member}
+                action={
+                  <AddMemberContactButton
+                    conversationId={id}
+                    memberId={member.id}
+                    memberName={member.label}
+                    isContact={contactIds.has(member.id)}
+                  />
+                }
+              />
             ))}
           </ul>
           <AddGroupMembers conversationId={id} memberIds={memberIds} />

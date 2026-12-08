@@ -102,6 +102,7 @@ interface MockApiOptions {
   renameStatus?: number;
   addMembersStatus?: number;
   leaveStatus?: number;
+  addContactStatus?: number;
 }
 
 const failure = (status: number, message: string) =>
@@ -110,12 +111,15 @@ const failure = (status: number, message: string) =>
 // An in-memory backend holding one group: renaming, adding members and leaving
 // change it like the real API.
 function mockApi({
-  contacts = [aisha, jane],
+  contacts: initialContacts = [aisha, jane],
   renameStatus = 200,
   addMembersStatus = 200,
   leaveStatus = 200,
+  addContactStatus = 201,
 }: MockApiOptions = {}) {
   let group: ConversationDetail | null = buildGroup();
+  let contacts = initialContacts;
+  const addContactBodies: unknown[] = [];
   const renameBodies: unknown[] = [];
   const addMembersBodies: unknown[] = [];
   const sentBodies: unknown[] = [];
@@ -135,6 +139,18 @@ function mockApi({
     http.get(`${API_URL}/contacts`, () =>
       HttpResponse.json({ success: true, data: contacts }),
     ),
+    http.post(`${API_URL}/contacts`, async ({ request }) => {
+      const body = (await request.json()) as { contactId: number };
+      addContactBodies.push(body);
+      if (addContactStatus !== 201) {
+        return failure(addContactStatus, "Couldn't save that contact");
+      }
+      const added = [aisha, phillipe, jane].find(
+        ({ id }) => id === body.contactId,
+      );
+      if (added) contacts = [...contacts, added];
+      return HttpResponse.json({ success: true, data: added }, { status: 201 });
+    }),
     http.get(`${API_URL}/conversations/:id`, () =>
       group
         ? HttpResponse.json({ success: true, data: group })
@@ -181,6 +197,7 @@ function mockApi({
     renameBodies,
     addMembersBodies,
     sentBodies,
+    addContactBodies,
     getLeaveRequests: () => leaveRequests,
   };
 }
@@ -300,6 +317,58 @@ describe("group details dialog", () => {
     const { dialog } = await openDetails();
 
     expectMembers(dialog, [currentUser.email, aisha.email, phillipe.email]);
+  });
+
+  test("offers Add contact only for members who aren't your contacts", async () => {
+    mockApi({ contacts: [aisha, jane] });
+    const { dialog } = await openDetails();
+
+    const list = within(dialog).getByRole("list", { name: /^members/i });
+    expect(
+      within(list).getByRole("button", { name: "Add Phillipe Doe to contacts" }),
+    ).toBeInTheDocument();
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+  });
+
+  test("adds a member to your contacts and keeps the dialog open", async () => {
+    const { addContactBodies } = mockApi({ contacts: [aisha, jane] });
+    const { user, dialog } = await openDetails();
+    const button = within(dialog).getByRole("button", {
+      name: "Add Phillipe Doe to contacts",
+    });
+
+    await user.click(button);
+
+    await waitFor(() => {
+      expect(button).toHaveTextContent("Added");
+    });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
+    expect(addContactBodies).toEqual([{ contactId: 3 }]);
+    expect(screen.getByRole("dialog", { name: "Group details" })).toBe(dialog);
+
+    await user.click(button);
+    expect(addContactBodies).toHaveLength(1);
+  });
+
+  test("shows an add contact failure inside the dialog", async () => {
+    mockApi({ contacts: [aisha, jane], addContactStatus: 500 });
+    const { user, dialog } = await openDetails();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Add Phillipe Doe to contacts",
+      }),
+    );
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Couldn't save that contact",
+    );
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Add Phillipe Doe to contacts",
+      }),
+    ).not.toHaveAttribute("aria-disabled", "true");
   });
 
   test("closes on Escape and returns focus to the Group details button", async () => {

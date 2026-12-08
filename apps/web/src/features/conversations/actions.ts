@@ -271,6 +271,27 @@ async function addGroupMembersAction({
   }
 }
 
+// Saves a member of the open group as a contact. The router revalidates the
+// page loader afterwards, which marks them as a contact. The dialog shows the
+// outcome on the member's row, so there's no toast.
+async function addMemberContactAction({
+  request,
+}: ActionFunctionArgs): Promise<GroupFormResult | Response> {
+  const formData = await request.formData();
+  const contactId = Number(formString(formData, "contactId"));
+  if (!isPositiveInteger(contactId)) {
+    return { ok: false, error: ADD_CONTACT_FAILED_ERROR };
+  }
+
+  try {
+    await addContact(contactId);
+    return { ok: true };
+  } catch (error: unknown) {
+    if (isUnauthorizedError(error)) return redirect("/login");
+    return { ok: false, error: errorMessage(error, ADD_CONTACT_FAILED_ERROR) };
+  }
+}
+
 // Leaves the open group and returns to the list, replacing the history entry
 // so Back doesn't land on a group the caller can no longer open. The dialog
 // unmounts with the navigation, so the toast isn't hidden behind it.
@@ -296,6 +317,7 @@ async function leaveGroupAction({
 export {
   renameGroupAction,
   addGroupMembersAction,
+  addMemberContactAction,
   leaveGroupAction,
   sendMessageAction,
   createConversationAction,

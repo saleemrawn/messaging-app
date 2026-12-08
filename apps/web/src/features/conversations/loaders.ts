@@ -36,9 +36,9 @@ type ContactListResult = { ok: true; contacts: Contact[] } | { ok: false };
 interface MessagesPageData {
   conversations: ConversationSummary[];
   conversation: ConversationDetail | null;
-  // Whether the other person in an open two-person conversation is in the
-  // caller's contacts; always false for groups.
-  isRecipientContact: boolean;
+  // Account ids of the caller's contacts, for the Add contact buttons. Empty
+  // with no conversation open, or if the contacts couldn't be loaded.
+  contactIds: number[];
 }
 
 function parseConversationId(value: string | undefined): number | null {
@@ -55,11 +55,12 @@ async function loadNewestConversation(): Promise<MessagesPageData | Response> {
   const newest = conversations.at(0);
   return newest && isSplitView()
     ? redirect(conversationPath(newest.id))
-    : { conversations, conversation: null, isRecipientContact: false };
+    : { conversations, conversation: null, contactIds: [] };
 }
 
-// Only feeds the header's Add contact button, so a failure mustn't block the
-// conversation. Treating it as "not a contact" is safe: adding is idempotent.
+// Only feeds the Add contact buttons, so a failure mustn't block the
+// conversation. Treating everyone as "not a contact" is safe: adding is
+// idempotent.
 async function loadContactsForHeader(): Promise<Contact[]> {
   try {
     return await getContacts();
@@ -78,14 +79,8 @@ async function loadSelectedConversation(id: number): Promise<MessagesPageData> {
     getConversation(id),
     loadContactsForHeader(),
   ]);
-  // Only two-person conversations offer to add the other person as a contact.
-  const participant = conversation.isGroup
-    ? undefined
-    : conversation.participants.at(0);
-  const isRecipientContact =
-    participant !== undefined &&
-    contacts.some((contact) => contact.id === participant.id);
-  return { conversations, conversation, isRecipientContact };
+  const contactIds = contacts.map(({ id }) => id);
+  return { conversations, conversation, contactIds };
 }
 
 // Runs in parallel with the layout's auth check, so a 401 here redirects too

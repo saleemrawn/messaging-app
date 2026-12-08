@@ -24,7 +24,8 @@ import GroupDetailsDialog from "./GroupDetailsDialog.tsx";
 interface ConversationHeaderProps {
   conversation: ConversationDetail;
   headingId: string;
-  isRecipientContact: boolean;
+  // Account ids of the caller's contacts.
+  contactIds: number[];
   // Opened once this conversation is archived in split view; null, or
   // single-column view, falls back to /conversations.
   nextConversationId: number | null;
@@ -87,11 +88,15 @@ function AddContactButton({
 
 // Opens the group details dialog, which closes on any navigation (including
 // leaving the group) and hands focus back to this button when dismissed.
+interface GroupDetailsButtonProps {
+  conversation: ConversationDetail;
+  contactIds: ReadonlySet<number>;
+}
+
 function GroupDetailsButton({
   conversation,
-}: {
-  conversation: ConversationDetail;
-}) {
+  contactIds,
+}: GroupDetailsButtonProps) {
   const { key: locationKey } = useLocation();
   const [dialogLocationKey, setDialogLocationKey] = useState<string | null>(
     null,
@@ -122,7 +127,11 @@ function GroupDetailsButton({
         <span className={HEADER_LABEL_CLASS}>Group details</span>
       </button>
       {isDialogOpen && (
-        <GroupDetailsDialog conversation={conversation} onClose={closeDialog} />
+        <GroupDetailsDialog
+          conversation={conversation}
+          contactIds={contactIds}
+          onClose={closeDialog}
+        />
       )}
     </>
   );
@@ -131,7 +140,7 @@ function GroupDetailsButton({
 function ConversationHeader({
   conversation,
   headingId,
-  isRecipientContact,
+  contactIds,
   nextConversationId,
 }: ConversationHeaderProps) {
   const { id: conversationId, isGroup, participants } = conversation;
@@ -142,6 +151,7 @@ function ConversationHeader({
   const archiveFetcher = useFetcher();
   const isArchiving = archiveFetcher.state !== "idle";
   const participant = participants.at(0);
+  const contactIdSet = new Set(contactIds);
   const subtitle = isGroup
     ? formatMemberCount(participants)
     : (participant?.email ?? "");
@@ -169,13 +179,16 @@ function ConversationHeader({
           <p className="truncate text-xs text-muted">{subtitle}</p>
         </div>
         {isGroup ? (
-          <GroupDetailsButton conversation={conversation} />
+          <GroupDetailsButton
+            conversation={conversation}
+            contactIds={contactIdSet}
+          />
         ) : (
           participant && (
             <AddContactButton
               conversationId={conversationId}
               participant={participant}
-              isContact={isRecipientContact}
+              isContact={contactIdSet.has(participant.id)}
             />
           )
         )}
