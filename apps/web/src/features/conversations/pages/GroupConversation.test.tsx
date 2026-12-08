@@ -228,9 +228,7 @@ describe("group conversation", () => {
     const [row] = within(panel).getAllByRole("listitem");
     expect(row).toHaveTextContent("Weekend plans");
     expect(row).toHaveTextContent("You: Bring snacks");
-    expect(
-      within(row).getByTestId("group-avatar"),
-    ).toBeInTheDocument();
+    expect(within(row).getByTestId("group-avatar")).toBeInTheDocument();
   });
 
   test("shows the member count and Group details instead of Add contact", async () => {
@@ -295,6 +293,13 @@ describe("group details dialog", () => {
     const { dialog } = await openDetails();
 
     expectMembers(dialog, ["John Doe (you)", "Aisha Khan", "Phillipe Doe"]);
+  });
+
+  test("shows each member's email under their name", async () => {
+    mockApi();
+    const { dialog } = await openDetails();
+
+    expectMembers(dialog, [currentUser.email, aisha.email, phillipe.email]);
   });
 
   test("closes on Escape and returns focus to the Group details button", async () => {

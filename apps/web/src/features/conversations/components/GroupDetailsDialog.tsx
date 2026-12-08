@@ -99,15 +99,19 @@ function GroupDetailsDialog({
             className="flex max-h-64 flex-col gap-1 overflow-y-auto"
           >
             {members.map((member) => (
-              <li key={member.id} className="flex items-center gap-3 px-1 py-1">
+              <li key={member.id} className="flex items-center gap-3 px-1 py-2">
                 <UserAvatar
-                  size="sm"
                   firstName={member.firstName}
                   lastName={member.lastName}
                   avatarUrl={member.avatarUrl}
                 />
-                <span className="truncate text-sm text-ink">
-                  {member.label}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-ink">
+                    {member.label}
+                  </span>
+                  <span className="block truncate text-sm text-muted">
+                    {member.email}
+                  </span>
                 </span>
               </li>
             ))}
