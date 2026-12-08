@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
-import { SquarePen } from "lucide-react";
+import { RefreshCw, SquarePen } from "lucide-react";
 import type { ConversationSummary } from "../types.ts";
 import ConversationListItem from "./ConversationListItem.tsx";
 import NewConversationDialog from "./NewConversationDialog.tsx";
@@ -21,6 +21,9 @@ interface ConversationListProps {
   currentUserId: number;
   // A fixed-width column beside the viewer, or the whole screen on its own.
   isSplitView: boolean;
+  // A manual update check (and the reload it may start) is in progress.
+  isRefreshing: boolean;
+  onRefresh: () => void;
 }
 
 function tabClassName(isSelected: boolean): string {
@@ -39,10 +42,40 @@ function getUnreadIds(conversations: ConversationSummary[]): Set<number> {
   );
 }
 
+interface RefreshFooterProps {
+  isRefreshing: boolean;
+  onRefresh: () => void;
+}
+
+// Pinned under the scrolling list, so it's always in reach.
+function RefreshFooter({ isRefreshing, onRefresh }: RefreshFooterProps) {
+  const iconClassName = isRefreshing
+    ? "size-4 animate-spin motion-reduce:animate-none"
+    : "size-4";
+  return (
+    <div className="border-t border-line px-3 py-2">
+      {/* aria-disabled rather than disabled keeps focus on the button. */}
+      <button
+        type="button"
+        aria-disabled={isRefreshing}
+        onClick={() => {
+          if (!isRefreshing) onRefresh();
+        }}
+        className="flex h-9 w-full items-center justify-center gap-2 rounded-lg text-xs text-muted hover:bg-tint/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+      >
+        <RefreshCw aria-hidden="true" className={iconClassName} strokeWidth={1.75} />
+        {isRefreshing ? "Refreshing…" : "Tap to refresh"}
+      </button>
+    </div>
+  );
+}
+
 function ConversationList({
   conversations,
   currentUserId,
   isSplitView,
+  isRefreshing,
+  onRefresh,
 }: ConversationListProps) {
   const [filter, setFilter] = useState<ConversationFilter>("all");
   // Conversations that were unread when the Unread tab was opened stay listed
@@ -143,6 +176,7 @@ function ConversationList({
           </ul>
         )}
       </div>
+      <RefreshFooter isRefreshing={isRefreshing} onRefresh={onRefresh} />
     </section>
   );
 }

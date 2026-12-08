@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { useMediaQuery } from "../shared/hooks/use-media-query.ts";
 import { useIsConversationFullScreen } from "../features/conversations/split-view.ts";
+import { useUnreadCountUpdates } from "../features/conversations/use-unread-count-updates.ts";
 import { DESKTOP_QUERY } from "./layout-queries.ts";
 import MobileTopBar from "./MobileTopBar.tsx";
 import PageOutlet from "./PageOutlet.tsx";
@@ -24,6 +25,7 @@ function AppLayout() {
   }
   const isMenuOpen = menuLocationKey === locationKey;
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  useUnreadCountUpdates();
 
   function closeMenu() {
     setMenuLocationKey(null);

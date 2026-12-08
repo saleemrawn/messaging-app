@@ -9,6 +9,7 @@ import type { MessagesPageData } from "../loaders.ts";
 import { CONVERSATION_PATH, CONVERSATIONS_PATH } from "../paths.ts";
 import { getNextConversationId } from "../utils/next-conversation.ts";
 import { useIsSplitView } from "../split-view.ts";
+import { useConversationUpdates } from "../use-conversation-updates.ts";
 import PageTitle from "../../../shared/components/PageTitle.tsx";
 
 type PendingScreen = "conversation" | "list" | null;
@@ -21,8 +22,11 @@ function getPendingScreen(pendingPathname: string | null): PendingScreen {
 }
 
 function MessagesPage() {
-  const { conversations, conversation, isRecipientContact } =
-    useLoaderData<MessagesPageData>();
+  const data = useLoaderData<MessagesPageData>();
+  const { conversations, conversation, isRecipientContact } = data;
+  // Lives here, not in the list, so it keeps running while single-column view
+  // shows an open conversation instead of the list.
+  const { isRefreshing, refresh } = useConversationUpdates(data);
   const currentUser = useCurrentUser();
   const isSplit = useIsSplitView();
   const pendingScreen = getPendingScreen(usePendingPathname());
@@ -36,6 +40,8 @@ function MessagesPage() {
         conversations={conversations}
         currentUserId={currentUser.id}
         isSplitView={isSplit}
+        isRefreshing={isRefreshing}
+        onRefresh={refresh}
       />
     );
   const loadedViewer = conversation && (

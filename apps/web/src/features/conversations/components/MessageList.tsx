@@ -4,6 +4,9 @@ import { getReadLabel } from "../utils/read-label.ts";
 import ReceivedMessage from "./ReceivedMessage.tsx";
 import SentMessage from "./SentMessage.tsx";
 
+// How far above the bottom still counts as following the newest messages.
+const FOLLOW_THRESHOLD_PX = 64;
+
 interface MessageListProps {
   conversation: ConversationDetail;
   currentUserId: number;
@@ -16,21 +19,41 @@ function MessageList({ conversation, currentUserId }: MessageListProps) {
     ? "Say hello to the group!"
     : `Say hello to ${participants.at(0)?.firstName ?? "them"}!`;
   const messageCount = messages.length;
+  const isLatestOwn = messages.at(-1)?.senderId === currentUserId;
+  // The conversation last pinned, and whether the user was at the bottom
+  // before the latest render; scroll events keep it current.
+  const pinnedIdRef = useRef<number | null>(null);
+  const isFollowingRef = useRef(true);
 
-  // Pin to the newest message when a conversation opens or a message arrives
-  // (today only the user's own sends add messages; revisit if polling lands).
-  // Layout effect so the user never sees the list at the top first.
+  function handleScroll() {
+    const element = scrollRef.current;
+    if (!element) return;
+    const distanceFromBottom =
+      element.scrollHeight - element.scrollTop - element.clientHeight;
+    isFollowingRef.current = distanceFromBottom <= FOLLOW_THRESHOLD_PX;
+  }
+
+  // Pin to the newest message when a conversation opens. When a message
+  // arrives (the user's own send, or someone else's via the update check),
+  // follow it only if the user was at the bottom or sent it, so reading
+  // history isn't interrupted. Layout effect so the user never sees the list
+  // at the top first.
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element || messageCount === 0) return;
-    element.scrollTop = element.scrollHeight;
-  }, [id, messageCount]);
+    const isNewConversation = pinnedIdRef.current !== id;
+    pinnedIdRef.current = id;
+    if (isNewConversation || isFollowingRef.current || isLatestOwn) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [id, messageCount, isLatestOwn]);
 
   return (
     // role="log" announces new messages politely; tabIndex lets keyboard
     // users scroll the history.
     <div
       ref={scrollRef}
+      onScroll={handleScroll}
       role="log"
       aria-label="Messages"
       tabIndex={0}

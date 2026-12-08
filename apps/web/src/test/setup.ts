@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { cleanup } from "@testing-library/react";
+import { toast } from "sonner";
 import { server } from "./server.ts";
 import { axios } from "../shared/api/axios.ts";
 import { installMatchMedia, resetMatchMedia } from "./media-query.ts";
@@ -41,6 +42,9 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  // Sonner replays still-active toasts to the next Toaster that mounts, so one
+  // test's toast would otherwise show up in the next.
+  toast.dismiss();
   server.resetHandlers();
   resetMatchMedia();
 });
