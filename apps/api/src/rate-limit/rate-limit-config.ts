@@ -56,6 +56,13 @@ const SEND_MESSAGE_LIMIT: RateLimit = { points: 30, durationSeconds: MINUTE };
 // Each upload is decoded and re-encoded by sharp.
 const AVATAR_UPLOAD_LIMIT: RateLimit = { points: 10, durationSeconds: HOUR };
 
+// Messages with images, on top of SEND_MESSAGE_LIMIT. Each can carry several
+// images that are decoded and re-encoded by sharp, then kept on disk.
+const MESSAGE_IMAGE_UPLOAD_LIMIT: RateLimit = {
+  points: 30,
+  durationSeconds: 10 * MINUTE,
+};
+
 export {
   GLOBAL_IP_LIMIT,
   LOGIN_ATTEMPTS_BY_IP_LIMIT,
@@ -66,5 +73,6 @@ export {
   ACCOUNT_LIMIT,
   SEND_MESSAGE_LIMIT,
   AVATAR_UPLOAD_LIMIT,
+  MESSAGE_IMAGE_UPLOAD_LIMIT,
 };
 export type { RateLimit };

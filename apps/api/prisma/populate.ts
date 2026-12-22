@@ -1,24 +1,21 @@
-import { access, readdir, rm } from "node:fs/promises";
-import path from "node:path";
 import bcrypt from "bcrypt";
 import { faker } from "@faker-js/faker";
 import { prisma } from "../src/lib/prisma.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import { getAvatarStorageDir } from "../src/avatar/avatar-storage.ts";
-import {
-  AVATAR_KEY_PREFIX,
-  isUploadKey,
-  seedAvatarKey,
-} from "../src/avatar/avatar-keys.ts";
+import { AVATAR_KEY_PREFIX } from "../src/avatar/avatar-keys.ts";
 import {
   SEED_PASSWORD,
   buildSeed,
-  seedAvatarBaseName,
   type SeedContact,
   type SeedConversation,
   type SeedGroup,
   type SeedUser,
 } from "./seed-data.ts";
+import {
+  deleteUploads,
+  findUploads,
+  supplySeedAvatars,
+} from "./seed-storage.ts";
 
 // Wipes every table and fills it with dev data: USER_COUNT users with a
 // conversation between every pair, a few group conversations, and some
@@ -28,66 +25,8 @@ const USER_COUNT = 21;
 const FAKER_SEED = 2026;
 const BCRYPT_ROUNDS = 10;
 const TRANSACTION_TIMEOUT_MS = 30_000;
-const SEED_AVATAR_EXTENSIONS = ["jpg", "jpeg", "png"] as const;
 
 type Tx = Prisma.TransactionClient;
-
-function getAvatarsDir(): string {
-  return path.join(getAvatarStorageDir(), AVATAR_KEY_PREFIX);
-}
-
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await access(filePath);
-    return true;
-  } catch (_err: unknown) {
-    return false;
-  }
-}
-
-// The key of user `index`'s seed photo, trying each accepted extension, or
-// null when no file was supplied.
-async function findSeedAvatarKey(index: number): Promise<string | null> {
-  const baseName = seedAvatarBaseName(index);
-  for (const extension of SEED_AVATAR_EXTENSIONS) {
-    const fileName = `${baseName}.${extension}`;
-    if (await fileExists(path.join(getAvatarsDir(), fileName))) {
-      return seedAvatarKey(fileName);
-    }
-  }
-  return null;
-}
-
-async function resolveSeedAvatarKeys(
-  count: number,
-): Promise<(string | null)[]> {
-  const keys = await Promise.all(
-    Array.from({ length: count }, (_, index) => findSeedAvatarKey(index)),
-  );
-
-  const missing = keys.flatMap((key, index) =>
-    key ? [] : [seedAvatarBaseName(index)],
-  );
-  if (missing.length > 0) {
-    console.warn(
-      `No seed photo for ${missing.join(", ")} in ${getAvatarsDir()} ` +
-        `(expected .${SEED_AVATAR_EXTENSIONS.join("/.")}); those users show initials.`,
-    );
-  }
-
-  return keys;
-}
-
-// Account ids restart on every seed, so earlier uploads would belong to
-// nobody (or, worse, look like someone else's). Seed photos are kept.
-async function deleteUploadedAvatars(): Promise<void> {
-  const fileNames = await readdir(getAvatarsDir()).catch(() => []);
-  await Promise.all(
-    fileNames
-      .filter((fileName) => isUploadKey(`${AVATAR_KEY_PREFIX}${fileName}`))
-      .map((fileName) => rm(path.join(getAvatarsDir(), fileName))),
-  );
-}
 
 async function createAccounts(
   tx: Tx,
@@ -270,12 +209,15 @@ async function main() {
     USER_COUNT,
     new Date(),
   );
-  const avatarKeys = await resolveSeedAvatarKeys(users.length);
+  const avatarKeys = await supplySeedAvatars(users.length);
+  // Account ids restart and every message is replaced, so earlier uploads
+  // would belong to nobody (or, worse, look like someone else's).
+  const staleUploads = await findUploads();
 
   await prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`
-        TRUNCATE TABLE "users", "user_accounts", "conversations", "user_conversations", "messages", "message_receipts", "contacts", "rate_limits"
+        TRUNCATE TABLE "users", "user_accounts", "conversations", "user_conversations", "messages", "message_images", "message_receipts", "contacts", "rate_limits"
         RESTART IDENTITY CASCADE
       `;
 
@@ -291,7 +233,7 @@ async function main() {
     { timeout: TRANSACTION_TIMEOUT_MS },
   );
 
-  await deleteUploadedAvatars();
+  await deleteUploads(staleUploads);
   printLogins(users, conversations, groups, avatarKeys);
 }
 

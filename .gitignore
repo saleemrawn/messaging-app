@@ -33,5 +33,8 @@ apps/api/generated
 apps/api/assets/avatars/user-*
 apps/api/assets/avatars/*.tmp
 
+# Images sent in messages
+apps/api/assets/message-images/
+
 # Vitest reports and artifacts
 .vitest/

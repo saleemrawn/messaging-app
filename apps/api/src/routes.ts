@@ -4,5 +4,6 @@ import conversation from "./conversation/conversation-routes.ts";
 import message from "./message/message-routes.ts";
 import contact from "./contact/contact-routes.ts";
 import avatar from "./avatar/avatar-routes.ts";
+import messageImage from "./message-image/message-image-routes.ts";
 
-export { auth, user, conversation, message, contact, avatar };
+export { auth, user, conversation, message, contact, avatar, messageImage };

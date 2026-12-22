@@ -1,4 +1,10 @@
-import { body, param } from "express-validator";
+import {
+  body,
+  param,
+  type Meta,
+  type ValidationChain,
+} from "express-validator";
+import { getUploadedImages } from "../message-image/message-image-upload-middleware.ts";
 import {
   MAX_GROUP_MEMBERS,
   MAX_GROUP_NAME_LENGTH,
@@ -24,17 +30,34 @@ const conversationIdValidator = param("id")
   .withMessage("Invalid conversation ID, expected number")
   .toInt();
 
+const MAX_CONTENT_LENGTH = 5000;
+const CONTENT_LENGTH_MESSAGE =
+  "Message must be between 1 and 5,000 characters";
+
 // A factory because validation chains are mutable: .optional() on a shared
 // chain would make it optional everywhere it's used.
-const buildContentValidator = () =>
-  body("content")
+const buildContentValidator = (chain: ValidationChain = body("content")) =>
+  chain
     .trim()
     .notEmpty()
     .withMessage("Message required")
-    .isLength({ min: 1, max: 5000 })
-    .withMessage("Message must be between 1 and 5,000 characters");
+    .isLength({ min: 1, max: MAX_CONTENT_LENGTH })
+    .withMessage(CONTENT_LENGTH_MESSAGE);
 
-const contentValidator = buildContentValidator();
+const hasImages = (_value: unknown, { req }: Meta): boolean =>
+  getUploadedImages(req).length > 0;
+const hasNoImages = (value: unknown, meta: Meta): boolean =>
+  !hasImages(value, meta);
+
+// Text is required unless the message has images, where it's a caption.
+const messageContentValidators = [
+  buildContentValidator(body("content").if(hasNoImages)),
+  body("content")
+    .if(hasImages)
+    .trim()
+    .isLength({ max: MAX_CONTENT_LENGTH })
+    .withMessage(CONTENT_LENGTH_MESSAGE),
+];
 // A new conversation may start empty; content that is given is still checked.
 const optionalContentValidator = buildContentValidator().optional();
 
@@ -102,10 +125,9 @@ const createConversationValidators = [
   recipientIdValidator,
 ];
 
-const addMessageToConversationValidators = [
-  conversationIdValidator,
-  contentValidator,
-];
+// Checked before the upload is parsed; the content only exists after it.
+const conversationIdValidators = [conversationIdValidator];
+const addMessageToConversationValidators = messageContentValidators;
 
 export {
   createGroupValidators,
@@ -115,6 +137,7 @@ export {
   getConversationByIdValidators,
   deleteConversationValidators,
   createConversationValidators,
+  conversationIdValidators,
   addMessageToConversationValidators,
   addMessageReceiptsValidators,
   unarchiveConversationValidators,

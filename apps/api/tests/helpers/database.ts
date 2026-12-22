@@ -8,7 +8,7 @@ async function resetDbTables() {
   }
 
   await prisma.$executeRaw`
-        TRUNCATE TABLE "users", "user_accounts", "conversations", "user_conversations", "messages", "message_receipts", "contacts", "rate_limits"
+        TRUNCATE TABLE "users", "user_accounts", "conversations", "user_conversations", "messages", "message_images", "message_receipts", "contacts", "rate_limits"
         RESTART IDENTITY CASCADE
       `;
   resetRateLimiters();

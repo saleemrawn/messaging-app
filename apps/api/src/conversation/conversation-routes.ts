@@ -4,6 +4,7 @@ import {
   getConversationByIdValidators,
   deleteConversationValidators,
   createConversationValidators,
+  conversationIdValidators,
   addMessageToConversationValidators,
   addMessageReceiptsValidators,
   unarchiveConversationValidators,
@@ -19,6 +20,7 @@ import {
   getConversationById,
   createConversation,
   deleteConversation,
+  requireConversationMember,
   addMessageToConversation,
   addMessageReceipts,
   unarchiveConversation,
@@ -29,6 +31,7 @@ import {
   addGroupMembers,
   leaveGroup,
 } from "./group-controllers.ts";
+import { messageImageUpload } from "../message-image/message-image-upload-middleware.ts";
 import { requireAuth } from "../auth/require-auth.ts";
 import {
   accountRateLimit,
@@ -99,9 +102,15 @@ router.post(
   unarchiveConversation,
 );
 
+// JSON for text only, or multipart with up to four "images" files and an
+// optional "content" caption.
 router.post(
   "/:id/messages",
   sendMessageRateLimit,
+  conversationIdValidators,
+  handleValidationErrors,
+  requireConversationMember,
+  messageImageUpload,
   addMessageToConversationValidators,
   handleValidationErrors,
   addMessageToConversation,

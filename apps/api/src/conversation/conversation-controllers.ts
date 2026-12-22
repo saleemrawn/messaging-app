@@ -1,6 +1,8 @@
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import type { ApiResponse } from "../types/api-types.ts";
 import type {
+  ConversationMemberReqParams,
+  ConversationMemberValidatedReq,
   AddMessageToConversationReqParams,
   AddMessageToConversationValidatedReq,
   GetConversationsByUserAccountIdResBody,
@@ -27,6 +29,11 @@ import type {
 import { matchedData, type ValidationError } from "express-validator";
 import { getAuthenticatedUserAccountId } from "../auth/auth-helpers.ts";
 import * as repository from "./conversation-repository.ts";
+import {
+  discardMessageImages,
+  storeMessageImages,
+} from "../message-image/message-image-service.ts";
+import { getUploadedImages } from "../message-image/message-image-upload-middleware.ts";
 import * as userRepository from "../user/user-repository.ts";
 
 const CONVERSATION_NOT_FOUND = {
@@ -154,6 +161,26 @@ const unarchiveConversation = async (
   res.status(200).json({ success: true, data: { id } });
 };
 
+// Runs before an upload is parsed, so a non-member's files are never read.
+const requireConversationMember = async (
+  req: Request<ConversationMemberReqParams>,
+  res: Response<ApiResponse<never>>,
+  next: NextFunction,
+) => {
+  const { id }: ConversationMemberValidatedReq = matchedData(req);
+  const userAccountId = getAuthenticatedUserAccountId(req);
+
+  if (!(await repository.isConversationMember(id, userAccountId))) {
+    res.status(404).json(CONVERSATION_NOT_FOUND);
+    return;
+  }
+
+  next();
+};
+
+// Only mounted after requireConversationMember. The images are stored first,
+// so a saved message never points at a missing file; if saving it fails, they
+// are deleted again.
 const addMessageToConversation = async (
   req: Request<
     AddMessageToConversationReqParams,
@@ -169,18 +196,20 @@ const addMessageToConversation = async (
     matchedData(req);
   const senderId = getAuthenticatedUserAccountId(req);
 
-  if (!(await repository.isConversationMember(id, senderId))) {
-    res.status(404).json(CONVERSATION_NOT_FOUND);
-    return;
+  const images = await storeMessageImages(getUploadedImages(req));
+
+  try {
+    const conversation = await repository.addMessageToConversation({
+      conversationId: id,
+      content,
+      senderId,
+      images,
+    });
+    res.status(201).json({ success: true, data: conversation });
+  } catch (err: unknown) {
+    await discardMessageImages(images);
+    throw err;
   }
-
-  const conversation = await repository.addMessageToConversation({
-    conversationId: id,
-    content,
-    senderId,
-  });
-
-  res.status(201).json({ success: true, data: conversation });
 };
 
 const addMessageReceipts = async (
@@ -204,6 +233,7 @@ const addMessageReceipts = async (
 };
 
 export {
+  requireConversationMember,
   getConversationsByUserAccountId,
   getArchivedConversations,
   getUnreadCount,

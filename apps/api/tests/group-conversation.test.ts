@@ -103,6 +103,7 @@ describe("group conversations", () => {
           content: "Welcome!",
           createdAt: isoDateString(),
           senderId: 1,
+          imageCount: 0,
           senderFirstName: "John",
         },
       });
@@ -252,6 +253,7 @@ describe("group conversations", () => {
           content: "I'm in",
           createdAt: "2026-01-01T22:10:00.000Z",
           senderId: 2,
+          imageCount: 0,
           senderFirstName: "Aisha",
         },
       });
@@ -282,6 +284,7 @@ describe("group conversations", () => {
               createdAt: "2026-01-01T22:00:00.000Z",
               senderId: 1,
               sender: john,
+              images: [],
               readBy: [3],
             },
             {
@@ -290,6 +293,7 @@ describe("group conversations", () => {
               createdAt: "2026-01-01T22:10:00.000Z",
               senderId: 2,
               sender: aisha,
+              images: [],
               readBy: [3],
             },
           ],

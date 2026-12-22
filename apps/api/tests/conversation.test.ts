@@ -46,6 +46,7 @@ const helloConversationFromJohn = (readBy: unknown) => ({
         createdAt: isoDateString(),
         senderId: 1,
         sender: senderOf(1),
+        images: [],
         readBy,
       },
     ],
@@ -70,6 +71,7 @@ const aishaConversationList = {
         content: "Consectetur adipiscing elit",
         createdAt: "2026-01-01T20:10:00.000Z",
         senderId: 2,
+        imageCount: 0,
         senderFirstName: "Aisha",
       },
     },
@@ -99,6 +101,7 @@ const johnConversationList = {
         content: "Labore et dolore magna aliqua",
         createdAt: "2026-01-01T21:10:00.000Z",
         senderId: 3,
+        imageCount: 0,
         senderFirstName: "Phillipe",
       },
     },
@@ -121,6 +124,7 @@ const johnConversationList = {
         content: "Consectetur adipiscing elit",
         createdAt: "2026-01-01T20:10:00.000Z",
         senderId: 2,
+        imageCount: 0,
         senderFirstName: "Aisha",
       },
     },
@@ -266,6 +270,7 @@ describe("conversation route", () => {
           content: "Sed do eiusmod tempor incididunt",
           createdAt: "2026-01-01T21:00:00.000Z",
           senderId: 1,
+          imageCount: 0,
           senderFirstName: "John",
         },
       });
@@ -412,6 +417,7 @@ describe("conversation route", () => {
               createdAt: "2026-01-01T20:00:00.000Z",
               senderId: 1,
               sender: senderOf(1),
+              images: [],
               readBy: [],
             },
             {
@@ -420,6 +426,7 @@ describe("conversation route", () => {
               createdAt: "2026-01-01T20:10:00.000Z",
               senderId: 2,
               sender: senderOf(2),
+              images: [],
               readBy: [],
             },
           ],
@@ -576,6 +583,7 @@ describe("conversation route", () => {
               content: "Hello, how is it going?",
               createdAt: isoDateString(),
               senderId: 1,
+              imageCount: 0,
               senderFirstName: "John",
             },
           },
@@ -690,6 +698,7 @@ describe("conversation route", () => {
               content: "Hi Aisha",
               createdAt: isoDateString(),
               senderId: 1,
+              imageCount: 0,
               senderFirstName: "John",
             },
           },
@@ -838,6 +847,7 @@ describe("conversation route", () => {
               createdAt: isoDateString(),
               senderId: 1,
               sender: senderOf(1),
+              images: [],
               readBy: [],
             },
           ],
@@ -1377,6 +1387,9 @@ describe("conversation route", () => {
     });
 
     test("returns missing content error", async () => {
+      await populateConversation();
+      await populateUserConversation();
+
       const message = {
         content: "",
       };
@@ -1411,6 +1424,9 @@ describe("conversation route", () => {
     });
 
     test("returns message max. length error", async () => {
+      await populateConversation();
+      await populateUserConversation();
+
       const randomText = faker.lorem.words(2000);
 
       const message = {

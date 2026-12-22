@@ -1,7 +1,11 @@
 import { prisma } from "../lib/prisma.ts";
 import { toAvatarUrl } from "../avatar/avatar-url.ts";
+import { getMessageImageStorage } from "../message-image/message-image-storage.ts";
 import { profileSelect } from "../user/user-profile.ts";
-import type { MessageInput } from "../types/message-types.ts";
+import type {
+  MessageImageResBody,
+  MessageInput,
+} from "../types/message-types.ts";
 import type {
   ConversationDetail,
   ConversationParticipant,
@@ -10,6 +14,7 @@ import type {
 import type {
   Conversation,
   Message,
+  MessageImage,
   Prisma,
   UserAccount,
 } from "../../generated/prisma/client.ts";
@@ -92,6 +97,7 @@ const summarySelect = (userAccountId: UserAccount["id"]) =>
             content: true,
             createdAt: true,
             userAccountId: true,
+            _count: { select: { images: true } },
             userAccount: { select: { user: { select: { firstName: true } } } },
           },
           orderBy: { createdAt: "desc" },
@@ -150,6 +156,7 @@ const toConversationSummary = async ({
       ? {
           id: latestMessage.id,
           content: latestMessage.content,
+          imageCount: latestMessage._count.images,
           createdAt: latestMessage.createdAt,
           senderId: latestMessage.userAccountId,
           senderFirstName: latestMessage.userAccount.user.firstName,
@@ -210,6 +217,10 @@ const detailSelect = (userAccountId: UserAccount["id"]) =>
           },
         },
         messageReceipts: { select: { userAccountId: true } },
+        images: {
+          select: { id: true, key: true, width: true, height: true },
+          orderBy: { position: "asc" },
+        },
       },
       orderBy: { createdAt: "asc" },
     },
@@ -219,6 +230,21 @@ const detailSelect = (userAccountId: UserAccount["id"]) =>
 type ConversationWithMessages = Prisma.ConversationGetPayload<{
   select: ReturnType<typeof detailSelect>;
 }>;
+
+const toMessageImage = async ({
+  id,
+  key,
+  width,
+  height,
+}: Pick<
+  MessageImage,
+  "id" | "key" | "width" | "height"
+>): Promise<MessageImageResBody> => ({
+  id,
+  url: await getMessageImageStorage().getUrl(key),
+  width,
+  height,
+});
 
 // The conversation as the caller sees it, or null when it doesn't exist, is
 // deleted, or the caller isn't a participant.
@@ -259,6 +285,7 @@ const toConversationDetail = async ({
     messages.map(async (message) => ({
       id: message.id,
       content: message.content,
+      images: await Promise.all(message.images.map(toMessageImage)),
       createdAt: message.createdAt,
       senderId: message.userAccount.id,
       sender: await toParticipant(message.userAccount),
@@ -379,6 +406,7 @@ const addMessageToConversation = async ({
   conversationId,
   content,
   senderId,
+  images,
 }: AddMessageToConversationParams) => {
   const conversation = await prisma.conversation.update({
     where: { id: conversationId },
@@ -387,7 +415,18 @@ const addMessageToConversation = async ({
       // and the conversation list is sorted by it.
       updatedAt: new Date(),
       messages: {
-        create: { content, userAccountId: senderId },
+        create: {
+          content,
+          userAccountId: senderId,
+          images: {
+            create: images.map(({ key, width, height }, position) => ({
+              key,
+              width,
+              height,
+              position,
+            })),
+          },
+        },
       },
       userConversations: {
         updateMany: [

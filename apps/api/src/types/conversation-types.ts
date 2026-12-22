@@ -7,8 +7,16 @@ import type {
   UserConversation,
 } from "../../generated/prisma/client.ts";
 import type { ParamsDictionary } from "express-serve-static-core";
-import type { MessageInput } from "../types/message-types.ts";
+import type { MessageImageResBody, MessageInput } from "../types/message-types.ts";
 import type { AvatarUrl } from "./user-types.ts";
+
+interface ConversationMemberReqParams extends ParamsDictionary {
+  id: string;
+}
+
+interface ConversationMemberValidatedReq {
+  id: Conversation["id"];
+}
 
 interface AddMessageToConversationReqParams extends ParamsDictionary {
   id: string;
@@ -16,6 +24,7 @@ interface AddMessageToConversationReqParams extends ParamsDictionary {
 
 interface AddMessageToConversationValidatedReq {
   id: Conversation["id"];
+  // Trimmed; empty only when the message has images.
   content: Message["content"];
 }
 
@@ -39,6 +48,7 @@ interface ConversationSummary {
   latestMessage: {
     id: Message["id"];
     content: Message["content"];
+    imageCount: number;
     createdAt: Message["createdAt"];
     senderId: UserAccount["id"];
     // Kept with the message, so a preview still names a member who has left.
@@ -54,7 +64,9 @@ interface ConversationDetail {
   participants: (ConversationParticipant & { email: User["email"] })[];
   messages: {
     id: Message["id"];
+    // Empty for a message that only has images.
     content: Message["content"];
+    images: MessageImageResBody[];
     createdAt: Message["createdAt"];
     senderId: UserAccount["id"];
     // Included per message, so senders who have left still render.
@@ -161,10 +173,16 @@ type GroupResBody = Pick<Conversation, "id">;
 type DeleteConversationResBody = Pick<Conversation, "id">;
 type UnarchiveConversationResBody = Pick<Conversation, "id">;
 type AddMessageToConversationResBody = Pick<Conversation, "id">;
-type AddMessageToConversationReqBody = Omit<MessageInput, "conversationId">;
+// Images come as files in a multipart body, not as a field.
+type AddMessageToConversationReqBody = Omit<
+  MessageInput,
+  "conversationId" | "images"
+>;
 type AddMessageReceiptsResBody = MessageReceipt[];
 
 export type {
+  ConversationMemberReqParams,
+  ConversationMemberValidatedReq,
   ConversationParticipant,
   CreateGroupReqBody,
   CreateGroupValidatedReq,

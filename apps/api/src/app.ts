@@ -6,6 +6,7 @@ import { errorHandler } from "./middleware/error-middleware.ts";
 import { jwtStrategy } from "./auth/passport/jwt-strategy.ts";
 import { localStrategy } from "./auth/passport/local-strategy.ts";
 import { globalIpRateLimit } from "./rate-limit/rate-limit-middleware.ts";
+import { getStorageConfig } from "./storage/storage-config.ts";
 import * as routes from "./routes.ts";
 
 // Hops of reverse proxy in front of the API, or false when clients connect
@@ -33,6 +34,8 @@ function parseTrustProxy(value: string | undefined): TrustProxy {
 export function createApp({
   trustProxy = parseTrustProxy(process.env.TRUST_PROXY),
 }: AppOptions = {}): Express {
+  // Read here so the API refuses to start with storage half configured.
+  const { driver: storageDriver } = getStorageConfig();
   const app: Express = express();
 
   app.set("trust proxy", trustProxy);
@@ -53,7 +56,11 @@ export function createApp({
   app.use("/api/conversations", routes.conversation);
   app.use("/api/messages", routes.message);
   app.use("/api/contacts", routes.contact);
-  app.use("/api/avatars", routes.avatar);
+  // An S3 bucket serves its images itself.
+  if (storageDriver === "local") {
+    app.use("/api/avatars", routes.avatar);
+    app.use("/api/message-images", routes.messageImage);
+  }
   app.use(errorHandler);
 
   return app;

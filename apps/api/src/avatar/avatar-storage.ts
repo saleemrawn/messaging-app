@@ -1,18 +1,25 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { FileStorage } from "../storage/file-storage.ts";
+import { createLocalFileStorage } from "../storage/local-file-storage.ts";
+import {
+  createS3FileStorage,
+  getS3Client,
+  type S3Sender,
+} from "../storage/s3-file-storage.ts";
+import {
+  getStorageConfig,
+  type S3StorageConfig,
+} from "../storage/storage-config.ts";
 
-// Where avatar files live. Only the local-disk adapter exists today; moving to
-// a CDN or object store (S3, R2) means adding another implementation and
-// choosing it in getAvatarStorage(). Callers only ever see keys and URLs.
-interface AvatarStorage {
-  put(key: string, data: Buffer, contentType: string): Promise<void>;
-  // Ignores a missing file.
-  delete(key: string): Promise<void>;
-  // Async so a future adapter can return signed, expiring URLs.
+// Where avatar files live: local disk, or the public S3 bucket. Callers only
+// ever see keys and URLs.
+interface AvatarStorage extends FileStorage {
   getUrl(key: string): Promise<string>;
 }
 
+// Keys are content-hashed, so a URL's bytes never change. Public, so shared
+// caches and CDNs may keep them too.
+const AVATAR_CACHE_CONTROL = "public, max-age=31536000, immutable";
 const DEFAULT_STORAGE_DIR = path.resolve(import.meta.dirname, "../../assets");
 
 // Read on every call so tests can point it at a temp folder.
@@ -21,35 +28,10 @@ function getAvatarStorageDir(): string {
 }
 
 function createLocalAvatarStorage(rootDir: string): AvatarStorage {
-  const root = path.resolve(rootDir);
-
-  // Keys are built by the server, but never let one point outside the root.
-  function resolveKey(key: string): string {
-    const filePath = path.resolve(root, key);
-    if (!filePath.startsWith(`${root}${path.sep}`)) {
-      throw new Error(`Invalid avatar key: ${key}`);
-    }
-    return filePath;
-  }
+  const files = createLocalFileStorage(rootDir, "avatar");
 
   return {
-    async put(key, data) {
-      const filePath = resolveKey(key);
-      await mkdir(path.dirname(filePath), { recursive: true });
-      // Write then rename, so a reader never sees a half-written file.
-      const tempPath = `${filePath}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(tempPath, data);
-        await rename(tempPath, filePath);
-      } catch (err: unknown) {
-        await rm(tempPath, { force: true });
-        throw err;
-      }
-    },
-
-    async delete(key) {
-      await rm(resolveKey(key), { force: true });
-    },
+    ...files,
 
     // Relative to the API base: served by GET /api/avatars/:fileName.
     getUrl(key) {
@@ -58,9 +40,33 @@ function createLocalAvatarStorage(rootDir: string): AvatarStorage {
   };
 }
 
-function getAvatarStorage(): AvatarStorage {
-  return createLocalAvatarStorage(getAvatarStorageDir());
+// The bucket serves these itself, so GET /api/avatars isn't used.
+function createS3AvatarStorage(
+  client: S3Sender,
+  { publicBucket, publicUrl }: S3StorageConfig,
+): AvatarStorage {
+  return {
+    ...createS3FileStorage({
+      client,
+      bucket: publicBucket,
+      cacheControl: AVATAR_CACHE_CONTROL,
+    }),
+    getUrl: (key) => Promise.resolve(`${publicUrl}/${key}`),
+  };
 }
 
-export { getAvatarStorage, getAvatarStorageDir, createLocalAvatarStorage };
+function getAvatarStorage(): AvatarStorage {
+  const config = getStorageConfig();
+  return config.driver === "s3"
+    ? createS3AvatarStorage(getS3Client(config), config)
+    : createLocalAvatarStorage(getAvatarStorageDir());
+}
+
+export {
+  AVATAR_CACHE_CONTROL,
+  getAvatarStorage,
+  getAvatarStorageDir,
+  createLocalAvatarStorage,
+  createS3AvatarStorage,
+};
 export type { AvatarStorage };

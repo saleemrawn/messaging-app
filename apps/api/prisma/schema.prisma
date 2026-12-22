@@ -43,17 +43,37 @@ model UserAccount {
 
 model Message {
   id              Int              @id @default(autoincrement())
+  // Empty for a message that only has images.
   content         String
   userAccount     UserAccount      @relation(fields: [userAccountId], references: [id])
   userAccountId   Int
   conversation    Conversation     @relation(fields: [conversationId], references: [id])
   conversationId  Int
   messageReceipts MessageReceipt[]
+  images          MessageImage[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
 
   @@map("messages")
+}
+
+// An image sent with a message, in `position` order. It has no deletedAt of
+// its own: it is shown or hidden with its message.
+model MessageImage {
+  id        Int      @id @default(autoincrement())
+  message   Message  @relation(fields: [messageId], references: [id])
+  messageId Int
+  // Storage key, e.g. "message-images/{uuid}.webp"; never sent to clients.
+  key       String   @unique
+  // Pixels, so clients can reserve space before the image loads.
+  width     Int
+  height    Int
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, position])
+  @@map("message_images")
 }
 
 model Conversation {

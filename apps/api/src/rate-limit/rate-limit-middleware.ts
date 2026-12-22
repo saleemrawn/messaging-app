@@ -71,6 +71,7 @@ const signupRateLimit = rateLimit("signup", byIp);
 const accountRateLimit = rateLimit("account", byAccount);
 const sendMessageRateLimit = rateLimit("sendMessage", byAccount);
 const avatarUploadRateLimit = rateLimit("avatarUpload", byAccount);
+const messageImageUploadRateLimit = rateLimit("messageImageUpload", byAccount);
 
 export {
   consumeOrThrow,
@@ -80,4 +81,5 @@ export {
   accountRateLimit,
   sendMessageRateLimit,
   avatarUploadRateLimit,
+  messageImageUploadRateLimit,
 };

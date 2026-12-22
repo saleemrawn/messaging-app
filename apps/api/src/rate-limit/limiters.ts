@@ -12,6 +12,7 @@ import {
   LOGIN_FAILURES_BY_IP_LIMIT,
   LOGIN_FAILURES_BY_USERNAME_AND_IP_LIMIT,
   LOGIN_FAILURES_BY_USERNAME_LIMIT,
+  MESSAGE_IMAGE_UPLOAD_LIMIT,
   SIGNUP_LIMIT,
   SEND_MESSAGE_LIMIT,
   type RateLimit,
@@ -25,7 +26,8 @@ type MemoryLimiterName =
   | "loginAttemptsByIp"
   | "account"
   | "sendMessage"
-  | "avatarUpload";
+  | "avatarUpload"
+  | "messageImageUpload";
 
 type StoreLimiterName =
   | "loginFailuresByUsernameAndIp"
@@ -66,6 +68,10 @@ const createMemoryLimiters = (): Record<
   account: memoryLimiter("account", ACCOUNT_LIMIT),
   sendMessage: memoryLimiter("send-message", SEND_MESSAGE_LIMIT),
   avatarUpload: memoryLimiter("avatar-upload", AVATAR_UPLOAD_LIMIT),
+  messageImageUpload: memoryLimiter(
+    "message-image-upload",
+    MESSAGE_IMAGE_UPLOAD_LIMIT,
+  ),
 });
 
 const storeLimiters: Record<StoreLimiterName, RateLimiterAbstract> = {

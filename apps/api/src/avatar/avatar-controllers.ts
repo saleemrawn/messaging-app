@@ -11,9 +11,11 @@ import type {
 } from "../types/avatar-types.ts";
 import { getAuthenticatedUserAccountId } from "../auth/auth-helpers.ts";
 import { HttpError } from "../lib/http-error.ts";
+import { sendStoredFile } from "../storage/send-stored-file.ts";
 import * as userRepository from "../user/user-repository.ts";
 import { processAvatar } from "./avatar-processing.ts";
 import {
+  AVATAR_CACHE_CONTROL,
   getAvatarStorage,
   getAvatarStorageDir,
   type AvatarStorage,
@@ -23,10 +25,6 @@ import {
   isUploadKey,
   uploadAvatarKey,
 } from "./avatar-keys.ts";
-
-// Keys are content-hashed, so a URL's bytes never change. Public, so shared
-// caches and CDNs may keep them too.
-const AVATAR_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 // Runs before the upload is parsed, so another user's file is never read.
 const requireOwnAccount = (
@@ -109,12 +107,8 @@ const removeAvatar = async (
   res.status(200).json({ success: true, data: user });
 };
 
-function isNotFoundError(err: Error): boolean {
-  return "statusCode" in err && err.statusCode === 404;
-}
-
-// Serves files from the local storage folder. A CDN adapter would serve its
-// own URLs and leave this route unused.
+// Serves files from the local storage folder. Only mounted with the local
+// driver; an S3 bucket serves its own files.
 const getAvatar = (
   req: Request<GetAvatarReqParams>,
   res: Response<ApiResponse<never>>,
@@ -122,26 +116,12 @@ const getAvatar = (
 ) => {
   const { fileName }: GetAvatarValidatedReq = matchedData(req);
 
-  res.sendFile(
+  sendStoredFile(res, next, {
+    directory: path.join(getAvatarStorageDir(), AVATAR_KEY_PREFIX),
     fileName,
-    {
-      root: path.join(getAvatarStorageDir(), AVATAR_KEY_PREFIX),
-      dotfiles: "deny",
-      cacheControl: false,
-      headers: {
-        "Cache-Control": AVATAR_CACHE_CONTROL,
-        "X-Content-Type-Options": "nosniff",
-      },
-    },
-    (err?: Error) => {
-      if (!err || res.headersSent) return;
-      if (isNotFoundError(err)) {
-        res.status(404).json({ success: false, message: "Avatar not found" });
-        return;
-      }
-      next(err);
-    },
-  );
+    cacheControl: AVATAR_CACHE_CONTROL,
+    notFoundMessage: "Avatar not found",
+  });
 };
 
 export { requireOwnAccount, uploadAvatar, removeAvatar, getAvatar };
