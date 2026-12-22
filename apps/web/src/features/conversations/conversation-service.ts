@@ -7,6 +7,8 @@ import type {
   NewMessage,
 } from "./types.ts";
 
+const PERCENT = 100;
+
 // The caller's conversations, newest first, as ordered by the API.
 async function getConversations(): Promise<ConversationSummary[]> {
   const res = await api.get<ApiResponse<ConversationSummary[]>>(
@@ -63,10 +65,37 @@ async function markConversationRead(id: number): Promise<void> {
   );
 }
 
-async function sendMessage(id: number, message: NewMessage): Promise<void> {
-  await api.post<ApiResponse<unknown>, NewMessage>(
-    `/conversations/${String(id)}/messages`,
-    message,
+function toMessageFormData({ content, images }: NewMessage): FormData {
+  const formData = new FormData();
+  if (content) formData.append("content", content);
+  for (const image of images) formData.append("images", image, image.name);
+  return formData;
+}
+
+// Text goes as JSON; images as multipart, reporting progress as a whole
+// percentage when the browser knows the total size.
+async function sendMessage(
+  id: number,
+  message: NewMessage,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  const path = `/conversations/${String(id)}/messages`;
+  if (message.images.length === 0) {
+    const { content } = message;
+    await api.post<ApiResponse<unknown>, { content: string }>(path, {
+      content,
+    });
+    return;
+  }
+
+  await api.post<ApiResponse<unknown>, FormData>(
+    path,
+    toMessageFormData(message),
+    {
+      onUploadProgress: ({ loaded, total }) => {
+        if (total) onProgress?.(Math.round((loaded / total) * PERCENT));
+      },
+    },
   );
 }
 

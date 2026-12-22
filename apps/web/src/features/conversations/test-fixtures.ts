@@ -4,6 +4,7 @@ import type {
   ConversationMessage,
   ConversationParticipant,
   ConversationSummary,
+  MessageImage,
 } from "./types.ts";
 
 // Builders for test data in the API's conversation shapes.
@@ -30,6 +31,7 @@ interface MessageFields {
   createdAt: string;
   sender: Person;
   readBy?: number[];
+  images?: MessageImage[];
 }
 
 function buildMessage({
@@ -38,14 +40,26 @@ function buildMessage({
   createdAt,
   sender,
   readBy = [],
+  images = [],
 }: MessageFields): ConversationMessage {
   return {
     id,
     content,
+    images,
     createdAt,
     senderId: sender.id,
     sender: toParticipant(sender),
     readBy,
+  };
+}
+
+// A stored image as the API returns it, 400×300.
+function buildImage(id: number): MessageImage {
+  return {
+    id,
+    url: `/message-images/photo-${String(id)}.webp?expires=1&signature=a`,
+    width: 400,
+    height: 300,
   };
 }
 
@@ -101,6 +115,7 @@ function toConversationSummary(
       ? {
           id: latest.id,
           content: latest.content,
+          imageCount: latest.images.length,
           createdAt: latest.createdAt,
           senderId: latest.senderId,
           senderFirstName: latest.sender.firstName,
@@ -110,6 +125,7 @@ function toConversationSummary(
 }
 
 export {
+  buildImage,
   buildDirectConversation,
   buildGroupConversation,
   buildMessage,

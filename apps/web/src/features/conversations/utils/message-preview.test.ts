@@ -27,6 +27,7 @@ describe("getMessagePreview", () => {
       content: "See you soon",
       createdAt: "2026-01-01T20:10:00.000Z",
       senderId: CURRENT_USER_ID,
+      imageCount: 0,
       senderFirstName: "John",
     });
 
@@ -41,11 +42,43 @@ describe("getMessagePreview", () => {
       content: "On my way",
       createdAt: "2026-01-01T20:10:00.000Z",
       senderId: 2,
+      imageCount: 0,
       senderFirstName: "Aisha",
     });
 
     expect(getMessagePreview(conversation, CURRENT_USER_ID)).toBe(
       "Aisha: On my way",
+    );
+  });
+
+  test.each([
+    [1, "Aisha: Photo"],
+    [3, "Aisha: 3 photos"],
+  ])("describes %i images sent without text", (imageCount, expected) => {
+    const conversation = buildConversation({
+      id: 4,
+      content: "",
+      imageCount,
+      createdAt: "2026-01-01T20:10:00.000Z",
+      senderId: 2,
+      senderFirstName: "Aisha",
+    });
+
+    expect(getMessagePreview(conversation, CURRENT_USER_ID)).toBe(expected);
+  });
+
+  test("prefers the caption of a message with images", () => {
+    const conversation = buildConversation({
+      id: 5,
+      content: "Our trip",
+      imageCount: 2,
+      createdAt: "2026-01-01T20:10:00.000Z",
+      senderId: 2,
+      senderFirstName: "Aisha",
+    });
+
+    expect(getMessagePreview(conversation, CURRENT_USER_ID)).toBe(
+      "Aisha: Our trip",
     );
   });
 
@@ -55,6 +88,7 @@ describe("getMessagePreview", () => {
       content: "Bye all",
       createdAt: "2026-01-01T20:10:00.000Z",
       senderId: 9,
+      imageCount: 0,
       senderFirstName: "Jane",
     });
 

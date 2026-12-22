@@ -22,7 +22,6 @@ import {
   addRecipientContactAction,
   archiveConversationAction,
   createConversationAction,
-  sendMessageAction,
   unarchiveConversationAction,
 } from "../features/conversations/actions.ts";
 import {
@@ -120,7 +119,6 @@ const routes: RouteObject[] = [
                 id: MESSAGES_ROUTE_ID,
                 path: MESSAGES_ROUTE_PATH,
                 loader: messagesPageLoader,
-                action: sendMessageAction,
                 Component: MessagesPage,
               },
               {

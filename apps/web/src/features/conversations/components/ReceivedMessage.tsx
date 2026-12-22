@@ -2,6 +2,7 @@ import type { ConversationMessage } from "../types.ts";
 import { formatFullName } from "../../../shared/utils/full-name.ts";
 import { formatMessageTimestamp } from "../utils/format-message-timestamp.ts";
 import MessageBubble from "./MessageBubble.tsx";
+import MessageImages from "./MessageImages.tsx";
 import UserAvatar from "../../../shared/components/UserAvatar.tsx";
 
 interface ReceivedMessageProps {
@@ -22,7 +23,14 @@ function ReceivedMessage({ message }: ReceivedMessageProps) {
         <p className="px-2 text-xs text-muted">
           {formatFullName(sender)}
         </p>
-        <MessageBubble className="rounded-tl-[4px] bg-bubble text-ink">{message.content}</MessageBubble>
+        {message.images.length > 0 && (
+          <MessageImages images={message.images} from={sender.firstName} />
+        )}
+        {message.content && (
+          <MessageBubble className="rounded-tl-[4px] bg-bubble text-ink">
+            {message.content}
+          </MessageBubble>
+        )}
         <time dateTime={message.createdAt} className="px-2 text-xs text-muted">
           {formatMessageTimestamp(message.createdAt)}
         </time>

@@ -10,7 +10,6 @@ import {
   createGroup,
   leaveGroup,
   renameGroup,
-  sendMessage,
   unarchiveConversation,
 } from "./conversation-service.ts";
 import { CONVERSATIONS_PATH, conversationPath } from "./paths.ts";
@@ -20,8 +19,6 @@ import {
   showSuccessToast,
 } from "../../shared/utils/toast.ts";
 
-const EMPTY_MESSAGE_ERROR = "Message can't be empty";
-const SEND_FAILED_ERROR = "Couldn't send your message. Please try again.";
 const CREATE_FAILED_ERROR =
   "Couldn't start the conversation. Please try again.";
 const UNARCHIVE_FAILED_ERROR =
@@ -37,7 +34,6 @@ const LEFT_GROUP_MESSAGE = "You left the group";
 const UNARCHIVED_MESSAGE = "Conversation moved to Messages";
 const ARCHIVED_MESSAGE = "Conversation archived";
 
-type SendMessageResult = { ok: true } | { ok: false; error: string };
 // These actions report failures with a toast, so the result only says whether
 // it worked.
 interface ActionOutcome {
@@ -81,34 +77,6 @@ function formIds(formData: FormData, name: string): number[] | null {
 
 function errorMessage(error: unknown, fallback: string): string {
   return parseApiError(error).message ?? fallback;
-}
-
-// Posts the composer's message. The router revalidates the page loader
-// afterwards, which refreshes both the conversation and the list.
-async function sendMessageAction({
-  params,
-  request,
-}: ActionFunctionArgs): Promise<SendMessageResult | Response> {
-  const formData = await request.formData();
-  const content = formString(formData, "content").trim();
-  const conversationId = Number(params.conversationId);
-
-  if (!content) return { ok: false, error: EMPTY_MESSAGE_ERROR };
-  if (!isPositiveInteger(conversationId)) {
-    return { ok: false, error: SEND_FAILED_ERROR };
-  }
-
-  try {
-    await sendMessage(conversationId, { content });
-    return { ok: true };
-  } catch (error: unknown) {
-    if (isUnauthorizedError(error)) return redirect("/login");
-    const { message, fieldErrors } = parseApiError(error);
-    return {
-      ok: false,
-      error: fieldErrors.content ?? message ?? SEND_FAILED_ERROR,
-    };
-  }
 }
 
 // Starts (or reopens) a two-person conversation with one recipient, or starts
@@ -319,7 +287,6 @@ export {
   addGroupMembersAction,
   addMemberContactAction,
   leaveGroupAction,
-  sendMessageAction,
   createConversationAction,
   unarchiveConversationAction,
   archiveConversationAction,
@@ -328,7 +295,6 @@ export {
 export type {
   GroupFormResult,
   LeaveGroupResult,
-  SendMessageResult,
   CreateConversationResult,
   UnarchiveConversationResult,
   ArchiveConversationResult,

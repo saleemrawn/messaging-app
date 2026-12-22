@@ -1,6 +1,12 @@
-import type { ConversationSummary } from "../types.ts";
+import type { ConversationSummary, LatestMessage } from "../types.ts";
 
 const EMPTY_PREVIEW = "No messages yet";
+
+// The text, or what was sent when there is none: "Photo" or "3 photos".
+function describeContent({ content, imageCount }: LatestMessage): string {
+  if (content || imageCount === 0) return content;
+  return imageCount === 1 ? "Photo" : `${String(imageCount)} photos`;
+}
 
 // The latest message, attributed to "You" or the sender's first name, for a
 // one-line conversation preview.
@@ -14,7 +20,7 @@ function getMessagePreview(
     latestMessage.senderId === currentUserId
       ? "You"
       : latestMessage.senderFirstName;
-  return `${author}: ${latestMessage.content}`;
+  return `${author}: ${describeContent(latestMessage)}`;
 }
 
 export { getMessagePreview };

@@ -1,5 +1,8 @@
 import { useId } from "react";
+import { useFileDrop } from "../../../shared/hooks/use-file-drop.ts";
 import type { ConversationDetail } from "../types.ts";
+import { useImageAttachments } from "../use-image-attachments.ts";
+import { useSendMessage } from "../use-send-message.ts";
 import ConversationHeader from "./ConversationHeader.tsx";
 import MessageComposer from "./MessageComposer.tsx";
 import MessageList from "./MessageList.tsx";
@@ -14,7 +17,8 @@ interface ConversationViewerProps {
 }
 
 // Keyed by conversation id where it's rendered, so switching conversations
-// starts fresh: an empty draft and no earlier archive error.
+// starts fresh: an empty draft and no earlier archive error. Images can be
+// dropped anywhere on it to attach them to the draft.
 function ConversationViewer({
   conversation,
   currentUserId,
@@ -22,11 +26,18 @@ function ConversationViewer({
   nextConversationId,
 }: ConversationViewerProps) {
   const headingId = useId();
+  const attachments = useImageAttachments();
+  const sender = useSendMessage(conversation.id);
+  const { isDragging, dropHandlers } = useFileDrop({
+    onFiles: attachments.add,
+    isDisabled: sender.isSending,
+  });
 
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-1 flex-col bg-canvas"
+      className="relative flex min-w-0 flex-1 flex-col bg-canvas"
+      {...dropHandlers}
     >
       <ConversationHeader
         conversation={conversation}
@@ -35,7 +46,17 @@ function ConversationViewer({
         nextConversationId={nextConversationId}
       />
       <MessageList conversation={conversation} currentUserId={currentUserId} />
-      <MessageComposer shouldAutoFocus={conversation.messages.length === 0} />
+      <MessageComposer
+        attachments={attachments}
+        sender={sender}
+        shouldAutoFocus={conversation.messages.length === 0}
+      />
+      {isDragging && (
+        // Lets drag events through to the section underneath.
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-brand bg-tint/90">
+          <p className="font-medium text-brand">Drop images to attach</p>
+        </div>
+      )}
     </section>
   );
 }

@@ -15,7 +15,9 @@ interface ConversationDetailParticipant extends ConversationParticipant {
 
 interface LatestMessage {
   id: number;
+  // Empty for a message that only has images.
   content: string;
+  imageCount: number;
   createdAt: string;
   senderId: number;
   // Kept with the message, so a preview still names a member who has left.
@@ -39,9 +41,20 @@ interface ConversationSummary extends ConversationIdentity {
   latestMessage: LatestMessage | null;
 }
 
+interface MessageImage {
+  id: number;
+  // Signed and relative to the API. It expires, and changes about once an
+  // hour, so don't store it or use it to identify the image.
+  url: string;
+  width: number;
+  height: number;
+}
+
 interface ConversationMessage {
   id: number;
+  // Empty for a message that only has images.
   content: string;
+  images: MessageImage[];
   createdAt: string;
   senderId: number;
   // Included per message, so senders who have left still render.
@@ -62,6 +75,7 @@ type Recipient = UserSummary;
 
 interface NewMessage {
   content: string;
+  images: File[];
 }
 
 interface NewGroup {
@@ -70,6 +84,7 @@ interface NewGroup {
 }
 
 export type {
+  MessageImage,
   ConversationParticipant,
   ConversationDetailParticipant,
   ConversationIdentity,

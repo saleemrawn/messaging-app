@@ -1,56 +1,64 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  type KeyboardEvent,
-  type SubmitEvent,
-} from "react";
-import { useFetcher } from "react-router";
+import { useId, useRef, type KeyboardEvent, type SubmitEvent } from "react";
 import { SendHorizontal } from "lucide-react";
-import type { SendMessageResult } from "../actions.ts";
+import type {
+  ImageAttachment,
+  ImageAttachments,
+} from "../use-image-attachments.ts";
+import type { MessageSender } from "../use-send-message.ts";
 import FormError from "../../../shared/components/FormError.tsx";
+import UploadProgress from "../../../shared/components/UploadProgress.tsx";
+import AttachImagesButton from "./AttachImagesButton.tsx";
+import AttachmentPreviews from "./AttachmentPreviews.tsx";
 
 // Matches the API's content validator.
 const MAX_MESSAGE_LENGTH = 5000;
 
 interface MessageComposerProps {
+  attachments: ImageAttachments;
+  sender: MessageSender;
   // Focus the message box on mount, e.g. for a conversation just started.
   shouldAutoFocus?: boolean;
 }
 
-// Posts to the current conversation route's action. Mount it with a key per
+// Writes and sends a message: text, images, or both. Mount it with a key per
 // conversation so a draft and its error don't carry over to another one.
-function MessageComposer({ shouldAutoFocus = false }: MessageComposerProps) {
-  const fetcher = useFetcher<SendMessageResult>();
+function MessageComposer({
+  attachments,
+  sender,
+  shouldAutoFocus = false,
+}: MessageComposerProps) {
+  const { isSending, progress, error: sendError, send } = sender;
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const submittedContentRef = useRef<string | null>(null);
   const errorId = useId();
   const hintId = useId();
-  const isSending = fetcher.state !== "idle";
-  const result = fetcher.data;
-  const error = !isSending && result && !result.ok ? result.error : undefined;
+  const error = attachments.error ?? sendError;
 
-  // The action's result arrives before the page finishes revalidating, so this
-  // reacts to the result rather than the click. It only clears the box if the
-  // user hasn't kept typing since, then hands focus back for the next message.
-  useEffect(() => {
+  // Runs before the page has reloaded. It only clears the box if the user
+  // hasn't kept typing since, then hands focus back for the next message.
+  function handleSent(submittedText: string) {
+    attachments.clear();
     const textarea = textareaRef.current;
-    if (!result?.ok || !textarea) return;
-    if (textarea.value === submittedContentRef.current) {
-      formRef.current?.reset();
-    }
-    submittedContentRef.current = null;
+    if (!textarea) return;
+    if (textarea.value === submittedText) textarea.value = "";
     textarea.focus();
-  }, [result]);
+  }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
     // aria-disabled rather than disabled keeps focus on the button while sending.
-    if (isSending) {
-      event.preventDefault();
-      return;
-    }
-    submittedContentRef.current = textareaRef.current?.value ?? null;
+    if (isSending) return;
+    const text = textareaRef.current?.value ?? "";
+    const images = attachments.items.map(({ file }) => file);
+    void send({ content: text.trim(), images }, () => {
+      handleSent(text);
+    });
+  }
+
+  function handleRemove(attachment: ImageAttachment) {
+    attachments.remove(attachment);
+    // The button that had focus is gone.
+    textareaRef.current?.focus();
   }
 
   // Enter sends and Shift + Enter falls through to the default new line. Skip
@@ -69,40 +77,51 @@ function MessageComposer({ shouldAutoFocus = false }: MessageComposerProps) {
   }
 
   return (
-    <fetcher.Form
+    <form
       ref={formRef}
-      method="post"
       onSubmit={handleSubmit}
       className="flex flex-col gap-2 px-4 pt-2 pb-4 sm:px-8 sm:pb-6"
     >
       <FormError id={errorId} message={error} />
-      <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-white p-3 focus-within:border-brand">
-        <textarea
-          ref={textareaRef}
-          name="content"
-          aria-label="Message"
-          autoFocus={shouldAutoFocus}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${errorId} ${hintId}` : hintId}
-          onKeyDown={handleKeyDown}
-          placeholder="Write a message…"
-          rows={2}
-          maxLength={MAX_MESSAGE_LENGTH}
-          className="min-w-0 flex-1 resize-none px-1 py-1 text-sm leading-[1.55] text-ink outline-none placeholder:text-muted"
+      {progress !== null && <UploadProgress percent={progress} />}
+      <div className="flex flex-col gap-2 rounded-xl border border-line-strong bg-white p-3 focus-within:border-brand">
+        <AttachmentPreviews
+          attachments={attachments.items}
+          isDisabled={isSending}
+          onRemove={handleRemove}
         />
-        <button
-          type="submit"
-          aria-label="Send"
-          aria-disabled={isSending}
-          className="flex size-11 shrink-0 items-center justify-center rounded-[9px] bg-brand text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-disabled:opacity-50"
-        >
-          <SendHorizontal aria-hidden="true" className="size-5.5" strokeWidth={1.75} />
-        </button>
+        <div className="flex items-end gap-2">
+          <AttachImagesButton
+            isDisabled={isSending}
+            onFiles={attachments.add}
+          />
+          <textarea
+            ref={textareaRef}
+            name="content"
+            aria-label="Message"
+            autoFocus={shouldAutoFocus}
+            aria-invalid={sendError ? true : undefined}
+            aria-describedby={error ? `${errorId} ${hintId}` : hintId}
+            onKeyDown={handleKeyDown}
+            placeholder="Write a message…"
+            rows={2}
+            maxLength={MAX_MESSAGE_LENGTH}
+            className="min-w-0 flex-1 resize-none px-1 py-1 text-sm leading-[1.55] text-ink outline-none placeholder:text-muted"
+          />
+          <button
+            type="submit"
+            aria-label="Send"
+            aria-disabled={isSending}
+            className="flex size-11 shrink-0 items-center justify-center rounded-[9px] bg-brand text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-disabled:opacity-50"
+          >
+            <SendHorizontal aria-hidden="true" className="size-5.5" strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
       <p id={hintId} className="px-1 text-xs text-muted">
         Enter to send · Shift + Enter for a new line
       </p>
-    </fetcher.Form>
+    </form>
   );
 }
 
