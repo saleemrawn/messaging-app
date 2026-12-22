@@ -1,5 +1,6 @@
-import { useId, useState, type ChangeEvent, type DragEvent } from "react";
+import { useId, type ChangeEvent } from "react";
 import { Upload } from "lucide-react";
+import { useFileDrop } from "../../../shared/hooks/use-file-drop.ts";
 import { AVATAR_ACCEPT } from "../utils/validate-avatar-file.ts";
 
 interface AvatarDropzoneProps {
@@ -12,29 +13,13 @@ interface AvatarDropzoneProps {
 function AvatarDropzone({ onFile, isDisabled }: AvatarDropzoneProps) {
   const inputId = useId();
   const hintId = useId();
-  const [isDragging, setIsDragging] = useState(false);
-
-  function handleDragOver(event: DragEvent<HTMLDivElement>) {
-    // Without preventDefault the browser opens the dropped file instead.
-    event.preventDefault();
-    if (isDisabled) return;
-    event.dataTransfer.dropEffect = "copy";
-    setIsDragging(true);
-  }
-
-  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
-    // Moving between children fires dragleave on the zone; ignore those.
-    const next = event.relatedTarget;
-    if (next instanceof Node && event.currentTarget.contains(next)) return;
-    setIsDragging(false);
-  }
-
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setIsDragging(false);
-    const file = event.dataTransfer.files.item(0);
-    if (file && !isDisabled) onFile(file);
-  }
+  const { isDragging, dropHandlers } = useFileDrop({
+    // One photo at a time; extra files are ignored.
+    onFiles: ([file]) => {
+      onFile(file);
+    },
+    isDisabled,
+  });
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -50,10 +35,7 @@ function AvatarDropzone({ onFile, isDisabled }: AvatarDropzoneProps) {
   return (
     <div
       data-testid="avatar-dropzone"
-      onDragEnter={handleDragOver}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      {...dropHandlers}
       className={`flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors ${zoneColors}`}
     >
       <Upload

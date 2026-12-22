@@ -1,7 +1,7 @@
 import { useCallback, useId, useState } from "react";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 import { AVATAR_SIZE_PX } from "../utils/validate-avatar-file.ts";
-import UploadProgress from "./UploadProgress.tsx";
+import UploadProgress from "../../../shared/components/UploadProgress.tsx";
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
