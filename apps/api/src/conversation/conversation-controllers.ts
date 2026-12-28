@@ -27,7 +27,10 @@ import type {
   AddMessageReceiptsResBody,
 } from "../types/conversation-types.ts";
 import { matchedData, type ValidationError } from "express-validator";
-import { getAuthenticatedUserAccountId } from "../auth/auth-helpers.ts";
+import {
+  getAuthenticatedAccount,
+  getAuthenticatedUserAccountId,
+} from "../auth/auth-helpers.ts";
 import * as repository from "./conversation-repository.ts";
 import {
   discardMessageImages,
@@ -117,7 +120,8 @@ const createConversation = async (
     return;
   }
 
-  if (!(await userRepository.getUserByAccountId(recipientId))) {
+  const caller = getAuthenticatedAccount(req);
+  if (!(await userRepository.getReachableUser(recipientId, caller))) {
     res.status(404).json({ success: false, message: "User not found" });
     return;
   }

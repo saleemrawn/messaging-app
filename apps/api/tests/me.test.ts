@@ -32,6 +32,7 @@ describe("GET /api/auth/me", () => {
         lastName: "Doe",
         email: "john.doe01@email.com",
         avatarUrl: null,
+        isDemo: false,
       },
     });
   });

@@ -1,12 +1,10 @@
 import bcrypt from "bcrypt";
 import { faker } from "@faker-js/faker";
 import { prisma } from "../src/lib/prisma.ts";
-import type { Prisma } from "../generated/prisma/client.ts";
 import { AVATAR_KEY_PREFIX } from "../src/avatar/avatar-keys.ts";
 import {
   SEED_PASSWORD,
   buildSeed,
-  type SeedContact,
   type SeedConversation,
   type SeedGroup,
   type SeedUser,
@@ -16,6 +14,12 @@ import {
   findUploads,
   supplySeedAvatars,
 } from "./seed-storage.ts";
+import {
+  createContacts,
+  createConversation,
+  createGroup,
+  type Tx,
+} from "./seed-writer.ts";
 
 // Wipes every table and fills it with dev data: USER_COUNT users with a
 // conversation between every pair, a few group conversations, and some
@@ -25,8 +29,6 @@ const USER_COUNT = 21;
 const FAKER_SEED = 2026;
 const BCRYPT_ROUNDS = 10;
 const TRANSACTION_TIMEOUT_MS = 30_000;
-
-type Tx = Prisma.TransactionClient;
 
 async function createAccounts(
   tx: Tx,
@@ -51,120 +53,6 @@ async function createAccounts(
   }
 
   return accountIds;
-}
-
-function accountIdFor(accountIds: number[], userIndex: number): number {
-  const id = accountIds.at(userIndex);
-  if (id === undefined) {
-    throw new Error(`No account for user index ${String(userIndex)}`);
-  }
-  return id;
-}
-
-async function createConversation(
-  tx: Tx,
-  { pair, messages, unreadCounts }: SeedConversation,
-  accountIds: number[],
-): Promise<void> {
-  const createdAt = messages[0]?.createdAt ?? new Date();
-  const updatedAt = messages.at(-1)?.createdAt ?? createdAt;
-
-  const conversation = await tx.conversation.create({
-    data: {
-      createdAt,
-      updatedAt,
-      userConversations: {
-        create: pair.map((userIndex) => ({
-          userAccountId: accountIdFor(accountIds, userIndex),
-          unreadCount: unreadCounts[userIndex] ?? 0,
-          createdAt,
-          updatedAt,
-        })),
-      },
-    },
-    select: { id: true },
-  });
-
-  for (const message of messages) {
-    const recipientIndex = pair.find((i) => i !== message.senderIndex);
-    await tx.message.create({
-      data: {
-        content: message.content,
-        conversationId: conversation.id,
-        userAccountId: accountIdFor(accountIds, message.senderIndex),
-        createdAt: message.createdAt,
-        updatedAt: message.createdAt,
-        ...(message.readAt && recipientIndex !== undefined
-          ? {
-              messageReceipts: {
-                create: {
-                  userAccountId: accountIdFor(accountIds, recipientIndex),
-                  readAt: message.readAt,
-                },
-              },
-            }
-          : {}),
-      },
-    });
-  }
-}
-
-async function createGroup(
-  tx: Tx,
-  { name, memberIndexes, messages, unreadCounts }: SeedGroup,
-  accountIds: number[],
-): Promise<void> {
-  const createdAt = messages[0]?.createdAt ?? new Date();
-  const updatedAt = messages.at(-1)?.createdAt ?? createdAt;
-
-  const group = await tx.conversation.create({
-    data: {
-      isGroup: true,
-      name,
-      createdAt,
-      updatedAt,
-      userConversations: {
-        create: memberIndexes.map((userIndex) => ({
-          userAccountId: accountIdFor(accountIds, userIndex),
-          unreadCount: unreadCounts[userIndex] ?? 0,
-          createdAt,
-          updatedAt,
-        })),
-      },
-    },
-    select: { id: true },
-  });
-
-  for (const message of messages) {
-    await tx.message.create({
-      data: {
-        content: message.content,
-        conversationId: group.id,
-        userAccountId: accountIdFor(accountIds, message.senderIndex),
-        createdAt: message.createdAt,
-        updatedAt: message.createdAt,
-        messageReceipts: {
-          create: message.reads.map(({ userIndex, readAt }) => ({
-            userAccountId: accountIdFor(accountIds, userIndex),
-            readAt,
-          })),
-        },
-      },
-    });
-  }
-}
-
-async function createContacts(
-  tx: Tx,
-  contacts: SeedContact[],
-  accountIds: number[],
-): Promise<void> {
-  await tx.contact.createMany({
-    data: contacts.map(([owner, contact]) => ({
-      userAccountId: accountIdFor(accountIds, owner),
-      contactAccountId: accountIdFor(accountIds, contact),
-    })),
-  });
 }
 
 function sumUnread(

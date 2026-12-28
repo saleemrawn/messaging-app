@@ -1,13 +1,18 @@
-const getAuthenticatedUserAccountId = (req: {
+interface AuthenticatedRequest {
   user?: Express.User;
-}): number => {
+}
+
+const getAuthenticatedAccount = (req: AuthenticatedRequest): Express.User => {
   if (!req.user) {
     throw new Error(
       "No authenticated user on request. Is requireAuth applied to this route?",
     );
   }
 
-  return req.user.id;
+  return req.user;
 };
 
-export { getAuthenticatedUserAccountId };
+const getAuthenticatedUserAccountId = (req: AuthenticatedRequest): number =>
+  getAuthenticatedAccount(req).id;
+
+export { getAuthenticatedAccount, getAuthenticatedUserAccountId };

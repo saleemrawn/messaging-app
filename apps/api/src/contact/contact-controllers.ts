@@ -10,7 +10,10 @@ import type {
   RemoveContactResBody,
   RemoveContactValidatedReq,
 } from "../types/contact-types.ts";
-import { getAuthenticatedUserAccountId } from "../auth/auth-helpers.ts";
+import {
+  getAuthenticatedAccount,
+  getAuthenticatedUserAccountId,
+} from "../auth/auth-helpers.ts";
 import * as repository from "./contact-repository.ts";
 import * as userRepository from "../user/user-repository.ts";
 
@@ -41,7 +44,8 @@ const addContact = async (
     return;
   }
 
-  if (!(await userRepository.getUserByAccountId(contactId))) {
+  const caller = getAuthenticatedAccount(req);
+  if (!(await userRepository.getReachableUser(contactId, caller))) {
     res.status(404).json({ success: false, message: "User not found" });
     return;
   }

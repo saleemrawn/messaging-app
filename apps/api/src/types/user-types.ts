@@ -22,6 +22,9 @@ interface UserResBody {
   avatarUrl: AvatarUrl;
 }
 
+// GET /auth/me: the client hides what the demo account can't do.
+type CurrentUserResBody = UserResBody & { isDemo: boolean };
+
 interface GetUserByIdReqParams {
   id: UserAccount["id"];
 }
@@ -94,6 +97,7 @@ export type {
   User,
   UserAccount,
   UserResBody,
+  CurrentUserResBody,
   CreateUserReqBody,
   CreateUserValidatedData,
   GetUserByIdReqParams,

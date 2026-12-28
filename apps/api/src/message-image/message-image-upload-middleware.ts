@@ -1,5 +1,6 @@
 import multer, { MulterError } from "multer";
 import type { RequestHandler } from "express";
+import { forbidDemo } from "../demo/demo-middleware.ts";
 import { HttpError } from "../lib/http-error.ts";
 import { messageImageUploadRateLimit } from "../rate-limit/rate-limit-middleware.ts";
 import {
@@ -80,6 +81,7 @@ const forMultipart =
 
 // Limits and parses image uploads. Read the files with getUploadedImages().
 const messageImageUpload = [
+  forMultipart(forbidDemo),
   forMultipart(messageImageUploadRateLimit),
   forMultipart(parseMessageImages),
 ];

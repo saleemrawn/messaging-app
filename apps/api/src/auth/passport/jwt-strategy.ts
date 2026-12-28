@@ -1,6 +1,6 @@
 import type { Request } from "express";
 import { Strategy as JwtStrategy, ExtractJwt } from "passport-jwt";
-import { getUserByAccountId } from "../../user/user-repository.ts";
+import { getSessionAccount } from "../../user/user-repository.ts";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -22,13 +22,13 @@ const jwtStrategy = new JwtStrategy(
     secretOrKey: JWT_SECRET,
   },
   (jwtPayload: { userAccountId: number }, done) => {
-    getUserByAccountId(jwtPayload.userAccountId)
-      .then((user) => {
-        if (!user) {
+    getSessionAccount(jwtPayload.userAccountId)
+      .then((account) => {
+        if (!account) {
           done(null, false);
           return;
         }
-        done(null, user);
+        done(null, account);
         return;
       })
       .catch((err: unknown) => {

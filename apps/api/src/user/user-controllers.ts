@@ -15,16 +15,19 @@ import type {
   DeleteUserReqParams,
   DeleteUserValidatedReq,
 } from "../types/user-types.ts";
-import { getAuthenticatedUserAccountId } from "../auth/auth-helpers.ts";
+import {
+  getAuthenticatedAccount,
+  getAuthenticatedUserAccountId,
+} from "../auth/auth-helpers.ts";
 import { matchedData, type ValidationError } from "express-validator";
 import * as repository from "./user-repository.ts";
 import bcrypt from "bcrypt";
 
 const getUsers = async (
-  _req: Request,
+  req: Request,
   res: Response<ApiResponse<UserResBody[]>>,
 ) => {
-  const users = await repository.getUsers();
+  const users = await repository.getUsers(getAuthenticatedAccount(req));
   res.status(200).json({ success: true, data: users });
 };
 
@@ -33,7 +36,10 @@ const getUserById = async (
   res: Response<ApiResponse<UserResBody>>,
 ) => {
   const { id }: GetUserByIdValidatedReq = matchedData(req);
-  const user = await repository.getUserByAccountId(id);
+  const user = await repository.getReachableUser(
+    id,
+    getAuthenticatedAccount(req),
+  );
 
   if (!user) {
     res.status(404).json({ success: false, message: "User not found" });
@@ -50,9 +56,11 @@ const lookupUser = async (
   res: Response<ApiResponse<LookupUserResBody, ValidationError[]>>,
 ) => {
   const { email }: LookupUserValidatedReq = matchedData(req);
-  const userAccountId = getAuthenticatedUserAccountId(req);
 
-  const user = await repository.findUserByEmail(email, userAccountId);
+  const user = await repository.findUserByEmail(
+    email,
+    getAuthenticatedAccount(req),
+  );
   if (!user) {
     res.status(404).json({ success: false, message: "User not found" });
     return;

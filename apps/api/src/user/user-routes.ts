@@ -23,6 +23,7 @@ import { userAvatarValidators } from "../avatar/avatar-validators.ts";
 import { parseAvatarUpload } from "../avatar/avatar-upload-middleware.ts";
 import { handleValidationErrors } from "../middleware/validation-error-middleware.ts";
 import { requireAuth } from "../auth/require-auth.ts";
+import { forbidDemo } from "../demo/demo-middleware.ts";
 import {
   accountRateLimit,
   avatarUploadRateLimit,
@@ -45,11 +46,24 @@ router.get("/", getUsers);
 // Before "/:id", whose integer validator would reject "lookup".
 router.get("/lookup", lookupUserValidators, handleValidationErrors, lookupUser);
 router.get("/:id", getUserByIdValidators, handleValidationErrors, getUserById);
-router.put("/:id", updateUserValidators, handleValidationErrors, updateUser);
-router.delete("/:id", deleteUserValidators, handleValidationErrors, deleteUser);
+router.put(
+  "/:id",
+  forbidDemo,
+  updateUserValidators,
+  handleValidationErrors,
+  updateUser,
+);
+router.delete(
+  "/:id",
+  forbidDemo,
+  deleteUserValidators,
+  handleValidationErrors,
+  deleteUser,
+);
 // Ownership is checked before the upload is parsed.
 router.put(
   "/:id/avatar",
+  forbidDemo,
   userAvatarValidators,
   handleValidationErrors,
   requireOwnAccount,
@@ -59,6 +73,7 @@ router.put(
 );
 router.delete(
   "/:id/avatar",
+  forbidDemo,
   userAvatarValidators,
   handleValidationErrors,
   requireOwnAccount,

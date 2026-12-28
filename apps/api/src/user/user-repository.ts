@@ -33,8 +33,12 @@ const toUserResBody = async (account: {
   avatarUrl: await toAvatarUrl(account.user.avatarKey),
 });
 
-const getUsers = async () => {
+// Demo accounts only see each other, and real accounts never see them.
+type Audience = Pick<Express.User, "isDemo">;
+
+const getUsers = async ({ isDemo }: Audience) => {
   const accounts = await prisma.userAccount.findMany({
+    where: { isDemo },
     select: accountSelect,
     orderBy: { id: "asc" },
   });
@@ -49,15 +53,42 @@ const getUserByAccountId = async (userAccountId: UserAccount["id"]) => {
   return account ? toUserResBody(account) : null;
 };
 
+// The signed-in account behind a token, or null once it's deleted.
+const getSessionAccount = async (
+  userAccountId: UserAccount["id"],
+): Promise<Express.User | null> =>
+  prisma.userAccount.findFirst({
+    where: { id: userAccountId, deletedAt: null, user: { deletedAt: null } },
+    select: { id: true, isDemo: true },
+  });
+
+// The active account with this id, if the caller may see and contact it.
+const getReachableUser = async (
+  userAccountId: UserAccount["id"],
+  { isDemo }: Audience,
+) => {
+  const account = await prisma.userAccount.findFirst({
+    where: {
+      id: userAccountId,
+      isDemo,
+      deletedAt: null,
+      user: { deletedAt: null },
+    },
+    select: accountSelect,
+  });
+  return account ? toUserResBody(account) : null;
+};
+
 // The active account whose email matches exactly (case-insensitive), skipping
 // the caller so they can't look themselves up as a recipient.
 const findUserByEmail = async (
   email: User["email"],
-  excludeUserAccountId: UserAccount["id"],
+  caller: Express.User,
 ): Promise<LookupUserResBody | null> => {
   const account = await prisma.userAccount.findFirst({
     where: {
-      id: { not: excludeUserAccountId },
+      id: { not: caller.id },
+      isDemo: caller.isDemo,
       deletedAt: null,
       user: { deletedAt: null, email: { equals: email, mode: "insensitive" } },
     },
@@ -76,6 +107,7 @@ const getUserCredentialsByUsername = async (
       id: true,
       username: true,
       password: true,
+      isDemo: true,
     },
   });
   return user;
@@ -165,6 +197,8 @@ const deleteUser = async (userAccountId: UserAccount["id"]) => {
 export {
   getUsers,
   getUserByAccountId,
+  getSessionAccount,
+  getReachableUser,
   findUserByEmail,
   getUserCredentialsByUsername,
   getPasswordHashByAccountId,

@@ -1,7 +1,7 @@
 import type { Request, RequestHandler, Response } from "express";
 import { RateLimiterRes } from "rate-limiter-flexible";
 import { HttpError } from "../lib/http-error.ts";
-import { getAuthenticatedUserAccountId } from "../auth/auth-helpers.ts";
+import { getAuthenticatedAccount } from "../auth/auth-helpers.ts";
 import { getLimiter, type LimiterName } from "./limiters.ts";
 import { toIpKey } from "./rate-limit-keys.ts";
 
@@ -63,10 +63,16 @@ const rateLimit =
   };
 
 const byIp = (req: Request) => toIpKey(req.ip);
-// Only valid after requireAuth.
-const byAccount = (req: Request) => String(getAuthenticatedUserAccountId(req));
+// Only valid after requireAuth. Everyone shares the demo account, so it is
+// counted per visitor; otherwise one could use up the limit for all.
+const byAccount = (req: Request) => {
+  const { id, isDemo } = getAuthenticatedAccount(req);
+  return isDemo ? `${String(id)}|${toIpKey(req.ip)}` : String(id);
+};
 
 const globalIpRateLimit = rateLimit("globalIp", byIp);
+// The demo login, which has no password check to go through login-rate-limit.ts.
+const loginAttemptRateLimit = rateLimit("loginAttemptsByIp", byIp);
 const signupRateLimit = rateLimit("signup", byIp);
 const accountRateLimit = rateLimit("account", byAccount);
 const sendMessageRateLimit = rateLimit("sendMessage", byAccount);
@@ -77,6 +83,7 @@ export {
   consumeOrThrow,
   tooManyRequests,
   globalIpRateLimit,
+  loginAttemptRateLimit,
   signupRateLimit,
   accountRateLimit,
   sendMessageRateLimit,

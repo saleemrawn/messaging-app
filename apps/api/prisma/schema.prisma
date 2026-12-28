@@ -27,6 +27,9 @@ model UserAccount {
   id                Int                @id @default(autoincrement())
   username          String             @unique
   password          String
+  // Belongs to the public demo, which anyone can open without a password. Demo
+  // accounts and real ones can't see or reach each other.
+  isDemo            Boolean            @default(false)
   user              User               @relation(fields: [userId], references: [id])
   userId            Int                @unique
   messages          Message[]
