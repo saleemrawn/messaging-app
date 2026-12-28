@@ -25,14 +25,6 @@ interface UserResBody {
 // GET /auth/me: the client hides what the demo account can't do.
 type CurrentUserResBody = UserResBody & { isDemo: boolean };
 
-interface GetUserByIdReqParams {
-  id: UserAccount["id"];
-}
-
-interface GetUserByIdValidatedReq {
-  id: UserAccount["id"];
-}
-
 interface LookupUserReqQuery {
   email: string;
 }
@@ -100,8 +92,6 @@ export type {
   CurrentUserResBody,
   CreateUserReqBody,
   CreateUserValidatedData,
-  GetUserByIdReqParams,
-  GetUserByIdValidatedReq,
   LookupUserReqQuery,
   LookupUserValidatedReq,
   LookupUserResBody,

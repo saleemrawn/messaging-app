@@ -11,6 +11,9 @@ import {
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/client";
 import * as userRepository from "../src/user/user-repository.ts";
 
+// Any route that reads from a repository would do.
+const LOOKUP_PATH = "/api/users/lookup?email=jane.doe01@email.com";
+
 beforeEach(async () => {
   await resetDbTables();
   await populateUser();
@@ -68,7 +71,7 @@ describe("error middleware", () => {
 
   describe("record not found errors (P2025)", () => {
     test("returns resource not found error when Prisma cannot find the record", async () => {
-      vi.spyOn(userRepository, "getUsers").mockRejectedValueOnce(
+      vi.spyOn(userRepository, "findUserByEmail").mockRejectedValueOnce(
         new PrismaClientKnownRequestError("Record not found", {
           code: "P2025",
           clientVersion: "test",
@@ -76,7 +79,7 @@ describe("error middleware", () => {
       );
 
       const agent = createAuthenticatedAgentAs(1);
-      const res = await agent.get("/api/users");
+      const res = await agent.get(LOOKUP_PATH);
 
       expect(res.status).toBe(404);
       expect(res.type).toBe("application/json");
@@ -91,12 +94,12 @@ describe("error middleware", () => {
   describe("unexpected errors", () => {
     test("returns a generic 500 error and does not leak error details", async () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
-      vi.spyOn(userRepository, "getUsers").mockRejectedValueOnce(
+      vi.spyOn(userRepository, "findUserByEmail").mockRejectedValueOnce(
         new Error("database exploded"),
       );
 
       const agent = createAuthenticatedAgentAs(1);
-      const res = await agent.get("/api/users");
+      const res = await agent.get(LOOKUP_PATH);
 
       expect(res.status).toBe(500);
       expect(res.type).toBe("application/json");
@@ -111,7 +114,7 @@ describe("error middleware", () => {
   describe("unmapped Prisma errors", () => {
     test("returns a generic database error and does not leak error details", async () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
-      vi.spyOn(userRepository, "getUsers").mockRejectedValueOnce(
+      vi.spyOn(userRepository, "findUserByEmail").mockRejectedValueOnce(
         new PrismaClientKnownRequestError(
           "Foreign key constraint failed on table user_account",
           { code: "P2003", clientVersion: "test" },
@@ -119,7 +122,7 @@ describe("error middleware", () => {
       );
 
       const agent = createAuthenticatedAgentAs(1);
-      const res = await agent.get("/api/users");
+      const res = await agent.get(LOOKUP_PATH);
 
       expect(res.status).toBe(400);
       expect(res.type).toBe("application/json");

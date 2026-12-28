@@ -97,8 +97,6 @@ const confirmNewPasswordValidator = body("confirmNewPassword")
   .custom((value, { req }) => value === bodyField(req, "newPassword"))
   .withMessage("Passwords do not match");
 
-const getUserByIdValidators = [idValidator];
-
 const lookupUserValidators = [emailQueryValidator];
 
 const createUserValidators = [
@@ -122,7 +120,6 @@ const updateUserValidators = [
 const deleteUserValidators = [idValidator];
 
 export {
-  getUserByIdValidators,
   lookupUserValidators,
   createUserValidators,
   updateUserValidators,

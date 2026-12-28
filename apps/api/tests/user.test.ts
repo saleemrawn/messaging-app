@@ -10,90 +10,6 @@ import {
   createUnauthenticatedAgent,
 } from "./helpers/auth.ts";
 
-/* const users = {
-  data: [
-    {
-      id: 1,
-      firstName: "John",
-      lastName: "Doe",
-      email: "john.doe01@email.com",
-      userAccount: {
-        id: 1,
-        username: "johndoe01",
-      },
-    },
-    {
-      id: 2,
-      firstName: "Aisha",
-      lastName: "Doe",
-      email: "aisha.doe01@email.com",
-      userAccount: {
-        id: 2,
-        username: "aishadoe01",
-      },
-    },
-    {
-      id: 3,
-      firstName: "Phillipe",
-      lastName: "Doe",
-      email: "phillipe.doe01@email.com",
-      userAccount: {
-        id: 3,
-        username: "phillipedoe01",
-      },
-    },
-    {
-      id: 4,
-      firstName: "Jane",
-      lastName: "Doe",
-      email: "jane.doe01@email.com",
-      userAccount: {
-        id: 4,
-        username: "janedoe01",
-      },
-    },
-  ],
-  success: true,
-}; */
-
-const users = {
-  data: [
-    {
-      id: 1,
-      username: "johndoe01",
-      firstName: "John",
-      lastName: "Doe",
-      email: "john.doe01@email.com",
-      avatarUrl: null,
-    },
-    {
-      id: 2,
-      username: "aishadoe01",
-      firstName: "Aisha",
-      lastName: "Doe",
-      email: "aisha.doe01@email.com",
-      avatarUrl: null,
-    },
-    {
-      id: 3,
-      username: "phillipedoe01",
-      firstName: "Phillipe",
-      lastName: "Doe",
-      email: "phillipe.doe01@email.com",
-      avatarUrl: null,
-    },
-    {
-      id: 4,
-      username: "janedoe01",
-      firstName: "Jane",
-      lastName: "Doe",
-      email: "jane.doe01@email.com",
-      avatarUrl: null,
-    },
-  ],
-  success: true,
-};
-
 beforeEach(async () => {
   await resetDbTables();
   await populateUser();
@@ -103,9 +19,7 @@ beforeEach(async () => {
 describe("user route", () => {
   describe("authentication", () => {
     const routes: ["get" | "put" | "delete", string][] = [
-      ["get", "/api/users"],
       ["get", "/api/users/lookup?email=jane.doe01@email.com"],
-      ["get", "/api/users/4"],
       ["put", "/api/users/4"],
       ["delete", "/api/users/4"],
     ];
@@ -121,64 +35,16 @@ describe("user route", () => {
     );
   });
 
-  test("returns all users", async () => {
-    const agent = await createAuthenticatedAgent();
-    const res = await agent.get("/api/users");
-
-    expect(res.status).toBe(200);
-    expect(res.type).toBe("application/json");
-    expect(res.body).toEqual(users);
-  });
-
-  describe("get user endpoint", () => {
-    test("returns a user", async () => {
+  // Profiles are only found by exact email (lookup), so accounts can't be listed.
+  test.each(["/api/users", "/api/users/1", "/api/users/4"])(
+    "GET %s doesn't exist",
+    async (path) => {
       const agent = await createAuthenticatedAgent();
-      const res = await agent.get("/api/users/4");
-
-      expect(res.status).toBe(200);
-      expect(res.type).toBe("application/json");
-      expect(res.body).toEqual({
-        success: true,
-        data: {
-          id: 4,
-          username: "janedoe01",
-          firstName: "Jane",
-          lastName: "Doe",
-          email: "jane.doe01@email.com",
-          avatarUrl: null,
-        },
-      });
-    });
-
-    test("returns user not found", async () => {
-      const agent = await createAuthenticatedAgent();
-      const res = await agent.get("/api/users/9999");
+      const res = await agent.get(path);
 
       expect(res.status).toBe(404);
-      expect(res.type).toBe("application/json");
-      expect(res.body).toEqual({ success: false, message: "User not found" });
-    });
-
-    test("returns validation error for user ID type", async () => {
-      const agent = await createAuthenticatedAgent();
-      const res = await agent.get("/api/users/abc");
-
-      expect(res.status).toBe(400);
-      expect(res.type).toBe("application/json");
-      expect(res.body).toEqual({
-        success: false,
-        errors: [
-          {
-            type: "field",
-            value: "abc",
-            msg: "Invalid user ID, expected number",
-            path: "id",
-            location: "params",
-          },
-        ],
-      });
-    });
-  });
+    },
+  );
 
   describe("lookup user by email endpoint", () => {
     const jane = {
@@ -778,7 +644,7 @@ describe("user route", () => {
       });
 
       // Jane's details are unchanged
-      const check = await john.get("/api/users/4");
+      const check = await jane.get("/api/auth/me");
       expect(check.body).toMatchObject({ data: { id: 4, firstName: "Jane" } });
     });
 
@@ -1092,7 +958,7 @@ describe("user route", () => {
         expect(await loginStatus(OLD_PASSWORD)).toBe(200);
 
         // Nothing else was saved either
-        const check = await jane.get("/api/users/4");
+        const check = await jane.get("/api/auth/me");
         expect(check.body).toMatchObject({ data: { firstName: "Jane" } });
       });
 
@@ -1208,21 +1074,10 @@ describe("user route", () => {
       });
     });
 
-    test("returns 404 for a soft-deleted user", async () => {
-      await jane.delete("/api/users/4").expect(200);
-
-      const john = await createAuthenticatedAgent();
-      const res = await john.get("/api/users/4");
-
-      expect(res.status).toBe(404);
-      expect(res.type).toBe("application/json");
-      expect(res.body).toEqual({ success: false, message: "User not found" });
-    });
-
     test("rejects the token of a deleted user", async () => {
       await jane.delete("/api/users/4").expect(200);
 
-      const res = await jane.get("/api/users/1");
+      const res = await jane.get("/api/auth/me");
 
       expect(res.status).toBe(401);
     });
@@ -1240,7 +1095,7 @@ describe("user route", () => {
       });
 
       // Jane still exists
-      await john.get("/api/users/4").expect(200);
+      await jane.get("/api/auth/me").expect(200);
     });
 
     test("returns validation error for user ID type", async () => {

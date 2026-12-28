@@ -1,7 +1,5 @@
 import { Router } from "express";
 import {
-  getUsers,
-  getUserById,
   lookupUser,
   createUser,
   updateUser,
@@ -11,7 +9,6 @@ import {
   createUserValidators,
   updateUserValidators,
   deleteUserValidators,
-  getUserByIdValidators,
   lookupUserValidators,
 } from "./user-validators.ts";
 import {
@@ -42,10 +39,7 @@ router.post(
 );
 
 router.use(requireAuth, accountRateLimit);
-router.get("/", getUsers);
-// Before "/:id", whose integer validator would reject "lookup".
 router.get("/lookup", lookupUserValidators, handleValidationErrors, lookupUser);
-router.get("/:id", getUserByIdValidators, handleValidationErrors, getUserById);
 router.put(
   "/:id",
   forbidDemo,

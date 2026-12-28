@@ -292,14 +292,19 @@ describe("keeping demo and real accounts apart", () => {
     await resetDemo();
   });
 
-  test("the demo account only sees demo users", async () => {
+  test("the demo account can only look up demo users", async () => {
     const agent = await createDemoAgent();
-    const { all } = await findDemoIds();
+    const { otherId } = await findDemoIds();
+    const other = await prisma.user.findFirstOrThrow({
+      where: { userAccount: { id: otherId } },
+    });
 
-    const users = dataOf(await agent.get("/api/users"));
+    const found = await agent
+      .get("/api/users/lookup")
+      .query({ email: other.email });
 
-    expect(users.map(({ id }) => id)).toEqual(all);
-    await agent.get(`/api/users/${String(JOHN_ID)}`).expect(404);
+    expect(found.status).toBe(200);
+    expect(found.body).toMatchObject({ data: { id: otherId } });
     await agent.get("/api/users/lookup").query({ email: JOHN_EMAIL }).expect(404);
   });
 
@@ -317,15 +322,11 @@ describe("keeping demo and real accounts apart", () => {
       .expect(400);
   });
 
-  test("real users can't see or contact demo users", async () => {
+  test("real users can't look up or contact demo users", async () => {
     const agent = createAuthenticatedAgentAs(JOHN_ID);
     const { visitorId, otherId } = await findDemoIds();
 
-    const users = dataOf(await agent.get("/api/users"));
-
-    expect(users.map(({ id }) => id)).toEqual([1, 2, 3, 4]);
     for (const id of [visitorId, otherId]) {
-      await agent.get(`/api/users/${String(id)}`).expect(404);
       await agent.post("/api/contacts").send({ contactId: id }).expect(404);
       await agent
         .post("/api/conversations")

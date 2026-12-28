@@ -36,15 +36,6 @@ const toUserResBody = async (account: {
 // Demo accounts only see each other, and real accounts never see them.
 type Audience = Pick<Express.User, "isDemo">;
 
-const getUsers = async ({ isDemo }: Audience) => {
-  const accounts = await prisma.userAccount.findMany({
-    where: { isDemo },
-    select: accountSelect,
-    orderBy: { id: "asc" },
-  });
-  return Promise.all(accounts.map(toUserResBody));
-};
-
 const getUserByAccountId = async (userAccountId: UserAccount["id"]) => {
   const account = await prisma.userAccount.findFirst({
     where: { id: userAccountId, deletedAt: null, user: { deletedAt: null } },
@@ -195,7 +186,6 @@ const deleteUser = async (userAccountId: UserAccount["id"]) => {
 };
 
 export {
-  getUsers,
   getUserByAccountId,
   getSessionAccount,
   getReachableUser,

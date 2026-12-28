@@ -4,8 +4,6 @@ import type {
   UserResBody,
   CreateUserReqBody,
   CreateUserValidatedData,
-  GetUserByIdReqParams,
-  GetUserByIdValidatedReq,
   LookupUserReqQuery,
   LookupUserValidatedReq,
   LookupUserResBody,
@@ -22,32 +20,6 @@ import {
 import { matchedData, type ValidationError } from "express-validator";
 import * as repository from "./user-repository.ts";
 import bcrypt from "bcrypt";
-
-const getUsers = async (
-  req: Request,
-  res: Response<ApiResponse<UserResBody[]>>,
-) => {
-  const users = await repository.getUsers(getAuthenticatedAccount(req));
-  res.status(200).json({ success: true, data: users });
-};
-
-const getUserById = async (
-  req: Request<GetUserByIdReqParams>,
-  res: Response<ApiResponse<UserResBody>>,
-) => {
-  const { id }: GetUserByIdValidatedReq = matchedData(req);
-  const user = await repository.getReachableUser(
-    id,
-    getAuthenticatedAccount(req),
-  );
-
-  if (!user) {
-    res.status(404).json({ success: false, message: "User not found" });
-    return;
-  }
-
-  res.status(200).json({ success: true, data: user });
-};
 
 // Finds a recipient by their full email address. The caller's own address is
 // treated as not found.
@@ -180,8 +152,6 @@ const deleteUser = async (
 };
 
 export {
-  getUsers,
-  getUserById,
   lookupUser,
   createUser,
   updateUser,
