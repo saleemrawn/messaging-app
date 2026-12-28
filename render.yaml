@@ -34,7 +34,7 @@ services:
         value: https://messgr.saleemrawn.com
       # Proxies in front of the app, so rate limits apply per visitor
       - key: TRUST_PROXY
-        value: "2"
+        value: "3"
       # Images are kept in Supabase Storage: the free plan's disk is wiped on
       # every restart
       - key: STORAGE_DRIVER
