@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useNavigate } from "react-router";
 import { parseApiError } from "../../../shared/api/api-errors.ts";
 import FormError from "../../../shared/components/FormError.tsx";
+import { useIsSlow } from "../../../shared/hooks/use-is-slow.ts";
 import { loginToDemo } from "../auth-service.ts";
 
 // Lets visitors look around without signing up.
@@ -10,6 +11,8 @@ function DemoLogin() {
   const noteId = useId();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string>();
+  // The server may have to wake up, and clear what earlier visitors left.
+  const isSlow = useIsSlow(isSubmitting);
 
   async function handleClick() {
     setIsSubmitting(true);
@@ -35,6 +38,11 @@ function DemoLogin() {
       >
         {isSubmitting ? "Opening the demo…" : "Try the demo"}
       </button>
+      {/* Always rendered, so screen readers announce the text when it appears.
+          The margin undoes the gap while it's empty. */}
+      <p role="status" className="text-sm text-ink empty:-mt-2">
+        {isSlow && "Getting the demo ready. This can take about a minute."}
+      </p>
       <p id={noteId} className="text-sm text-muted">
         No sign-up needed, the demo account is shared with other visitors.
       </p>

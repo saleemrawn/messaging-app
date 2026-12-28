@@ -1,24 +1,11 @@
-import { useEffect, useState } from "react";
 import LoadingStatus from "../shared/components/LoadingStatus.tsx";
-
-// Long enough that only a sleeping server, not a slow connection, usually
-// gets here.
-const SLOW_DELAY_MS = 4_000;
+import { useIsSlow } from "../shared/hooks/use-is-slow.ts";
 
 // Shown on first load until the session check and the page's data are in.
 // The sidebar needs the current user, so this is just the logo, plus the
 // reason for the wait when the hosted API has to wake up (see wake-retry.ts).
 function AppLoading() {
-  const [isSlow, setIsSlow] = useState(false);
-
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      setIsSlow(true);
-    }, SLOW_DELAY_MS);
-    return () => {
-      clearTimeout(timeoutId);
-    };
-  }, []);
+  const isSlow = useIsSlow(true);
 
   return (
     <div className="relative flex h-dvh items-center justify-center bg-canvas">

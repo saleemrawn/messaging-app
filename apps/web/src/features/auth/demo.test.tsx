@@ -1,8 +1,8 @@
-import { describe, expect, test, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { API_URL, server } from "../../test/server.ts";
+import { API_URL, holdRequest, server } from "../../test/server.ts";
 import { renderRoute } from "../../test/render-route.tsx";
 import {
   buildDirectConversation,
@@ -96,6 +96,71 @@ describe("Try the demo", () => {
       "The demo isn't available right now",
     );
     expect(screen.getByRole("button", { name: "Try the demo" })).toBeEnabled();
+  });
+});
+
+describe("a slow demo", () => {
+  const SLOW_DELAY_MS = 4_000;
+  const SLOW_MESSAGE = /getting the demo ready/i;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("explains the wait, until the demo opens", async () => {
+    mockApi();
+    const release = holdRequest("post", "/auth/demo");
+    renderRoute("/login");
+    const button = await screen.findByRole("button", { name: "Try the demo" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    fireEvent.click(button);
+    act(() => {
+      vi.advanceTimersByTime(SLOW_DELAY_MS - 1);
+    });
+    expect(screen.queryByText(SLOW_MESSAGE)).not.toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    expect(screen.getByText(SLOW_MESSAGE)).toHaveRole("status");
+    expect(button).toHaveTextContent("Opening the demo…");
+
+    vi.useRealTimers();
+    release();
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Maya Bennett" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(SLOW_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  test("drops the message when opening the demo fails", async () => {
+    mockApi();
+    server.use(
+      http.post(`${API_URL}/auth/demo`, () =>
+        HttpResponse.json(
+          { success: false, message: "The demo isn't available right now" },
+          { status: 404 },
+        ),
+      ),
+    );
+    const release = holdRequest("post", "/auth/demo");
+    renderRoute("/login");
+    const button = await screen.findByRole("button", { name: "Try the demo" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(button);
+    act(() => {
+      vi.advanceTimersByTime(SLOW_DELAY_MS);
+    });
+    expect(screen.getByText(SLOW_MESSAGE)).toBeInTheDocument();
+
+    vi.useRealTimers();
+    release();
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText(SLOW_MESSAGE)).not.toBeInTheDocument();
+    });
   });
 });
 

@@ -154,7 +154,7 @@ describe("login page", () => {
     expect(
       await screen.findByRole("heading", { name: /log in/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/account created/i);
+    expect(screen.getByText(/account created/i)).toHaveRole("status");
     expect(signupBody).toEqual({
       firstName: "John",
       lastName: "Doe",
