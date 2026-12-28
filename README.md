@@ -84,6 +84,8 @@ npm run seed -w apps/api
 
 Every seeded user has the password `Testpassword01!`.
 
+To make the "Try the demo" button on the login page work, run `npm run seed:demo -w apps/api`. See [Demo account](#5-demo-account).
+
 ### 5. Run the app
 
 In two terminals from the repo root:
@@ -150,7 +152,7 @@ Create a Blueprint from this repository. It reads `render.yaml`, generates `JWT_
 - `DATABASE_URL`: the Neon connection string.
 - `S3_ENDPOINT`, `STORAGE_PUBLIC_URL`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`: see [Storing images in S3](#storing-images-in-s3).
 
-Then add the DNS record Render shows for the API's domain. Every deploy applies new migrations. The seed script refuses to run in production, so the site starts with no accounts.
+Then add the DNS record Render shows for the API's domain. Every deploy applies new migrations. The seed script refuses to run in production, so the site starts with no accounts. To give visitors something to look at, set up the [demo account](#5-demo-account).
 
 `TRUST_PROXY` is the number of proxies in front of the API. It lets the rate limits see each visitor's own address. If it is too low, visitors share a limit. If it is too high, a visitor can dodge the limits by faking `X-Forwarded-For`.
 
@@ -167,5 +169,21 @@ Create a Pages project from this repository, then add the web app's domain under
 | Environment variable | `VITE_API_URL` = `https://messgr-api.saleemrawn.com/api` |
 
 `VITE_API_URL` is built into the app, so redeploy after changing it. Logging in only works on the custom domain: the API's CORS rule blocks `pages.dev` addresses, including preview deployments.
+
+### 5. Demo account
+
+The login page's "Try the demo" button signs visitors in to a shared account with sample conversations. Once the API is deployed, create it from your machine:
+
+```sh
+npm run seed:demo:neon -w apps/api
+```
+
+This uses the Neon branch in `.env.local` (see [Use the Neon database](#use-the-neon-database)) and copies the demo's photos to the public bucket in `apps/api/.env`.
+
+Run it again at any time to clear what visitors have left and start afresh. It only changes demo accounts, and stops without changing anything if a real account has one of the demo's usernames or emails.
+
+Demo and real accounts can't see or message each other. The demo account can't send images, or change its profile, password or photo.
+
+### Cold starts
 
 The free API sleeps after 15 minutes without traffic and takes about a minute to wake up. Meanwhile, the web app retries its GET requests and tells the visitor why they are waiting.

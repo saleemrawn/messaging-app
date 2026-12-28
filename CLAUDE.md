@@ -21,6 +21,8 @@ npm run build            # builds the web app (the API has no build step)
 npm run test:api         # API test suite (vitest, run once)
 npm run test:web         # web test suite (vitest + jsdom + RTL + MSW)
 npm run seed -w apps/api # wipe the DB in DATABASE_URL and seed dev data (21 users, a conversation per pair)
+npm run seed:demo -w apps/api      # create or reset the public demo; leaves other accounts alone
+npm run seed:demo:neon -w apps/api # same, for the Neon branch in .env.local (may be production)
 
 # Single test file / single test
 npm test -w apps/api -- tests/message.test.ts
@@ -66,6 +68,13 @@ Conversations and groups (`src/conversation/`):
 - `POST /conversations` is get-or-create for two people and ignores groups they share (`isGroup: false` in the dedupe). `POST /conversations/groups` always creates a new group. Group routes (`group-controllers.ts`, `group-repository.ts`): `PATCH /:id` renames, `POST /:id/members` adds, `POST /:id/leave`. All are open to any member (no admins), answer 400 for a two-person conversation and 404 for a non-member.
 - Group members must be the caller's live contacts (`findContactIds`). Limits are in `conversation-config.ts` (`MAX_GROUP_MEMBERS` 50 including the creator, name ≤ 100). Adding locks the conversation row (`FOR UPDATE`) so concurrent adds can't pass the cap; current members are skipped, former ones restored.
 - Leaving sets the membership's `deletedAt`, which removes the group from the caller's list, archive and unread total and denies access; their messages stay. Sending raises `unreadCount` for every other current member, and the client no longer sends a `recipientId`.
+
+Public demo (`src/demo/`):
+- `POST /api/auth/demo` signs anyone in to the shared account named `DEMO_USERNAME` (404 until it's seeded). It has a random password nobody knows. `UserAccount.isDemo` marks it and the people it talks to, `req.user.isDemo` carries it, and only `/auth/me` returns it.
+- **Demo and real accounts must never see or reach each other**, since anyone can use the demo. Any query that finds other users has to filter by the caller's `isDemo`: use `getReachableUser` for a target id (never `getUserByAccountId`, which has no such check), and see `getUsers` and `findUserByEmail`. Groups are covered because members must be contacts.
+- `forbidDemo` (after `requireAuth`) answers 403 on profile, password, photo and account changes and on multipart messages. Add it to any new route that would let one visitor spoil the account for the rest or publish files. Per-account rate limits count the demo per visitor IP.
+- `prisma/demo-seed.ts` (`resetDemo()`) sets it up or resets it in one transaction, and is safe on production: it only touches demo rows, and throws if a real account has a demo username or email, or is in a demo conversation. Content is in the pure `prisma/demo-data.ts`. Row writers shared with the dev seed are in `prisma/seed-writer.ts`.
+- Web: `DemoLogin` on the login page. `user.isDemo` hides profile editing and image attaching, and the composer says that messages are shared.
 
 Avatars (`src/avatar/`):
 - `User.avatarKey` stores a provider-neutral storage key, never a URL: `avatars/seed-NN.{jpg,jpeg,png}` for seed photos and `avatars/user-{accountId}-{16-hex sha256}.{jpg,png}` for uploads. Responses expose only `avatarUrl` (via `toAvatarUrl()`, `null` = initials), which every user shape includes (`/auth/me`, users, lookup, contacts, conversation recipients). Shared select/mapper: `src/user/user-profile.ts`.
