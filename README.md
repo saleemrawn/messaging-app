@@ -1,6 +1,8 @@
 # Messaging App
 
-A messaging app for one-to-one and group chats, with text and images. Built with an Express REST API and PostgreSQL that handles accounts, conversations and messages, alongside a React frontend.
+A messaging app with one-to-one and group chats, photo messages and a demo account you can try without signing up. Built with an Express REST API and PostgreSQL, alongside a React frontend.
+
+**Live site:** https://messgr.saleemrawn.com
 
 ## Getting started
 
