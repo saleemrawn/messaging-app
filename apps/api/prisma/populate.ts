@@ -2,13 +2,12 @@ import bcrypt from "bcrypt";
 import { faker } from "@faker-js/faker";
 import { prisma } from "../src/lib/prisma.ts";
 import { AVATAR_KEY_PREFIX } from "../src/avatar/avatar-keys.ts";
-import {
-  SEED_PASSWORD,
-  buildSeed,
-  type SeedConversation,
-  type SeedGroup,
-  type SeedUser,
-} from "./seed-data.ts";
+import type {
+  SeedConversation,
+  SeedGroup,
+  SeedUser,
+} from "../src/demo/seed-types.ts";
+import { SEED_PASSWORD, buildSeed } from "./seed-data.ts";
 import {
   deleteUploads,
   findUploads,
@@ -19,7 +18,7 @@ import {
   createConversation,
   createGroup,
   type Tx,
-} from "./seed-writer.ts";
+} from "../src/demo/seed-writer.ts";
 
 // Wipes every table and fills it with dev data: USER_COUNT users with a
 // conversation between every pair, a few group conversations, and some

@@ -16,8 +16,8 @@ import {
   buildSeed,
   buildUsers,
   seedAvatarBaseName,
-  type SeedConversation,
 } from "../prisma/seed-data.ts";
+import type { SeedConversation } from "../src/demo/seed-types.ts";
 
 // Randomised builders: repeat each property check to cover many shapes.
 const RUNS = 50;

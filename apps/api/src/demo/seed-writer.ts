@@ -1,12 +1,12 @@
-import type { Prisma } from "../generated/prisma/client.ts";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import type {
   SeedContact,
   SeedConversation,
   SeedGroup,
-} from "./seed-data.ts";
+} from "./seed-types.ts";
 
-// Writes built seed data to the database, for the dev seed (populate.ts) and
-// the demo (demo-seed.ts). `accountIds` holds each seed user's account id, by
+// Writes built seed data to the database, for the dev seed
+// (prisma/populate.ts) and the demo (demo-reset-repository.ts). `accountIds` holds each seed user's account id, by
 // user index.
 
 type Tx = Prisma.TransactionClient;

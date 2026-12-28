@@ -7,7 +7,8 @@ import {
   getUserCredentialsByUsername,
 } from "../user/user-repository.ts";
 import { getAuthenticatedAccount } from "./auth-helpers.ts";
-import { findDemoAccountId } from "../demo/demo-repository.ts";
+import { openDemo } from "../demo/demo-sign-in.ts";
+import { SESSION_MAX_AGE_MS } from "./session-config.ts";
 import {
   assertLoginAllowed,
   recordLoginFailure,
@@ -18,7 +19,7 @@ import jwt from "jsonwebtoken";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const TOKEN_COOKIE_NAME = "token";
-const TOKEN_MAX_AGE_MS = 60 * 60 * 1000;
+const MS_PER_SECOND = 1000;
 
 // Shared by login and logout: browsers only drop a cookie when it is cleared
 // with the same attributes it was set with.
@@ -35,10 +36,12 @@ const startSession = (res: Response, userAccountId: number): string => {
     throw new Error("JWT_SECRET environment variable is required");
   }
 
-  const token = jwt.sign({ userAccountId }, JWT_SECRET, { expiresIn: "1h" });
+  const token = jwt.sign({ userAccountId }, JWT_SECRET, {
+    expiresIn: SESSION_MAX_AGE_MS / MS_PER_SECOND,
+  });
   res.cookie(TOKEN_COOKIE_NAME, token, {
     ...TOKEN_COOKIE_OPTIONS,
-    maxAge: TOKEN_MAX_AGE_MS,
+    maxAge: SESSION_MAX_AGE_MS,
   });
   return token;
 };
@@ -88,9 +91,10 @@ const login = async (
 };
 
 // Public: signs anyone in to the shared demo account, which has no usable
-// password. 404 until `npm run seed:demo` has created it.
+// password. Clears what earlier visitors left if none can still be signed in.
+// 404 until `npm run seed:demo` has created it.
 const demoLogin = async (_req: Request, res: Response<ApiResponse<never>>) => {
-  const demoAccountId = await findDemoAccountId();
+  const demoAccountId = await openDemo();
   if (demoAccountId === null) {
     res.status(404).json({
       success: false,

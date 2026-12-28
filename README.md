@@ -182,7 +182,9 @@ npm run seed:demo:neon -w apps/api
 
 This uses the Neon branch in `.env.local` (see [Use the Neon database](#use-the-neon-database)) and copies the demo's photos to the public bucket in `apps/api/.env`.
 
-Run it again at any time to clear what visitors have left and start afresh. It only changes demo accounts, and stops without changing anything if a real account has one of the demo's usernames or emails.
+After that, the demo clears what visitors have left by itself. It resets when someone opens it more than an hour after the last visitor did, or once a day if it's busier than that. This adds a few seconds to that sign-in.
+
+Run the command again to reset it by hand, or after changing the demo's people, photos or conversations. It only changes demo accounts, and stops without changing anything if a real account has one of the demo's usernames or emails.
 
 Demo and real accounts can't see or message each other. The demo account can't send images, or change its profile, password or photo.
 

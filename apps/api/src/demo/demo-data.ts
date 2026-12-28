@@ -3,8 +3,8 @@ import type {
   SeedConversation,
   SeedGroup,
   SeedUser,
-} from "./seed-data.ts";
-import { DEMO_USERNAME } from "../src/demo/demo-config.ts";
+} from "./seed-types.ts";
+import { DEMO_USERNAME } from "./demo-config.ts";
 
 // Pure builders for the public demo's people and conversations. Everyone is
 // made up. People are referred to by their index in DEMO_PEOPLE.

@@ -1,4 +1,11 @@
 import { faker } from "@faker-js/faker";
+import type {
+  Pair,
+  SeedContact,
+  SeedConversation,
+  SeedGroup,
+  SeedUser,
+} from "../src/demo/seed-types.ts";
 
 // Pure, side-effect-free builders for the dev seed in populate.ts.
 // Users are referred to by their index in the built users array.
@@ -43,49 +50,6 @@ function anchorDaysAgo(index: number): number {
   if (index < TODAY_CONVERSATIONS + YESTERDAY_CONVERSATIONS) return 1;
   return index - TODAY_CONVERSATIONS - YESTERDAY_CONVERSATIONS + 2;
 }
-
-type Pair = readonly [number, number];
-
-interface SeedUser {
-  firstName: string;
-  lastName: string;
-  email: string;
-  username: string;
-}
-
-interface SeedMessage {
-  senderIndex: number;
-  content: string;
-  createdAt: Date;
-  // When the other participant read it; null while unread.
-  readAt: Date | null;
-}
-
-interface SeedConversation {
-  pair: Pair;
-  messages: SeedMessage[];
-  // Keyed by user index.
-  unreadCounts: Record<number, number>;
-}
-
-interface SeedGroupMessage {
-  senderIndex: number;
-  content: string;
-  createdAt: Date;
-  // Who has read it, never including the sender.
-  reads: { userIndex: number; readAt: Date }[];
-}
-
-interface SeedGroup {
-  name: string | null;
-  memberIndexes: number[];
-  messages: SeedGroupMessage[];
-  // Keyed by user index.
-  unreadCounts: Record<number, number>;
-}
-
-// [owner, contact] user indexes; one-way, like the Contact model.
-type SeedContact = readonly [number, number];
 
 interface Seed {
   users: SeedUser[];
@@ -374,13 +338,4 @@ export {
   buildSeed,
   seedAvatarBaseName,
 };
-export type {
-  Pair,
-  Seed,
-  SeedUser,
-  SeedMessage,
-  SeedConversation,
-  SeedGroup,
-  SeedGroupMessage,
-  SeedContact,
-};
+export type { Seed };

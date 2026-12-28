@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import request from "supertest";
 import { app, createApp } from "../src/app.ts";
 import { prisma } from "../src/lib/prisma.ts";
@@ -6,8 +6,8 @@ import {
   ACCOUNT_LIMIT,
   LOGIN_ATTEMPTS_BY_IP_LIMIT,
 } from "../src/rate-limit/rate-limit-config.ts";
-import { DEMO_PEOPLE, VISITOR, buildDemo } from "../prisma/demo-data.ts";
-import { resetDemo } from "../prisma/demo-seed.ts";
+import { DEMO_PEOPLE, VISITOR, buildDemo } from "../src/demo/demo-data.ts";
+import { resetDemo } from "../src/demo/demo-reset-repository.ts";
 import { createAuthenticatedAgentAs } from "./helpers/auth.ts";
 import {
   populateConversation,
@@ -219,6 +219,139 @@ describe("POST /api/auth/demo", () => {
     const res = await request(app).post("/api/auth/demo");
 
     expect(res.status).toBe(429);
+  });
+});
+
+describe("resetting the demo on sign-in", () => {
+  const MINUTE_MS = 60_000;
+  const HOUR_MS = 60 * MINUTE_MS;
+  const LEFT_BEHIND = "Left by a visitor";
+
+  // Sign-ins touch the visitor's account, and resets touch every demo account.
+  const setLastSignIn = (msAgo: number) =>
+    prisma.userAccount.updateMany({
+      where: { username: "demo" },
+      data: { updatedAt: new Date(Date.now() - msAgo) },
+    });
+  const setLastReset = (msAgo: number) =>
+    prisma.userAccount.updateMany({
+      where: { isDemo: true, username: { not: "demo" } },
+      data: { updatedAt: new Date(Date.now() - msAgo) },
+    });
+  const countLeftBehind = () =>
+    prisma.message.count({ where: { content: LEFT_BEHIND } });
+  const findNewestConversationId = async () => {
+    const { _max } = await prisma.conversation.aggregate({ _max: { id: true } });
+    return _max.id ?? 0;
+  };
+
+  beforeEach(async () => {
+    await resetDemo();
+    const agent = await createDemoAgent();
+    const [first] = dataOf(await agent.get("/api/conversations"));
+    await agent
+      .post(`/api/conversations/${String(first.id)}/messages`)
+      .send({ content: LEFT_BEHIND })
+      .expect(201);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("clears what visitors left once their sessions are over", async () => {
+    await setLastSignIn(HOUR_MS + 2 * MINUTE_MS);
+    const before = await readRealData();
+
+    const agent = await createDemoAgent();
+
+    expect(await countLeftBehind()).toBe(0);
+    expect(await readRealData()).toEqual(before);
+    const { conversations, groups } = buildDemo(new Date());
+    expect(dataOf(await agent.get("/api/conversations"))).toHaveLength(
+      conversations.length + groups.length,
+    );
+  });
+
+  test("changes nothing while someone may still be signed in", async () => {
+    await setLastSignIn(HOUR_MS - 2 * MINUTE_MS);
+    await setLastReset(23 * HOUR_MS);
+
+    await createDemoAgent();
+
+    expect(await countLeftBehind()).toBe(1);
+  });
+
+  test("counts every sign-in as activity", async () => {
+    await setLastSignIn(HOUR_MS - 2 * MINUTE_MS);
+    const start = Date.now();
+
+    await createDemoAgent();
+
+    const visitor = await prisma.userAccount.findUniqueOrThrow({
+      where: { username: "demo" },
+    });
+    expect(visitor.updatedAt.getTime()).toBeGreaterThanOrEqual(start);
+  });
+
+  test("resets a busy demo once a day", async () => {
+    await setLastSignIn(MINUTE_MS);
+    await setLastReset(24 * HOUR_MS + MINUTE_MS);
+
+    await createDemoAgent();
+
+    expect(await countLeftBehind()).toBe(0);
+  });
+
+  test("resets only once when visitors sign in together", async () => {
+    await setLastSignIn(2 * HOUR_MS);
+    const newestBefore = await findNewestConversationId();
+    const { conversations, groups } = buildDemo(new Date());
+
+    await Promise.all([createDemoAgent(), createDemoAgent(), createDemoAgent()]);
+
+    expect(await findNewestConversationId()).toBe(
+      newestBefore + conversations.length + groups.length,
+    );
+  });
+
+  test("keeps the demo's photos", async () => {
+    const readPhotos = () =>
+      prisma.user.findMany({
+        where: { userAccount: { isDemo: true } },
+        orderBy: { id: "asc" },
+        select: { id: true, avatarKey: true },
+      });
+    await resetDemo(["avatars/seed-01.jpg", "avatars/seed-02.jpg"]);
+    const before = await readPhotos();
+    await setLastSignIn(2 * HOUR_MS);
+
+    await createDemoAgent();
+
+    expect(before[0]?.avatarKey).toBe("avatars/seed-01.jpg");
+    expect(await countLeftBehind()).toBe(0);
+    expect(await readPhotos()).toEqual(before);
+  });
+
+  test("still signs the visitor in when the reset fails", async () => {
+    const logError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { visitorId } = await findDemoIds();
+    const { conversationId } = await prisma.userConversation.findFirstOrThrow({
+      where: { userAccountId: visitorId },
+    });
+    // Makes the reset refuse to run.
+    await prisma.userConversation.create({
+      data: { userAccountId: JOHN_ID, conversationId },
+    });
+    await setLastSignIn(2 * HOUR_MS);
+
+    const agent = await createDemoAgent();
+
+    await agent.get("/api/auth/me").expect(200);
+    expect(await countLeftBehind()).toBe(1);
+    expect(logError).toHaveBeenCalledOnce();
   });
 });
 
