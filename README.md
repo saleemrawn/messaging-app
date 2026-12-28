@@ -93,6 +93,21 @@ npm run dev:api
 npm run dev:web
 ```
 
+### Use the Neon database
+
+The API uses the database in `apps/api/.env` unless you ask for Neon. With the [Neon CLI](https://neon.com/docs/cli) installed, run these from the repo root:
+
+```sh
+neon link                            # once: choose the project and branch
+neon env pull                        # writes the branch's connection strings to .env.local
+npm run db:deploy:neon -w apps/api   # apply migrations
+npm run dev:api:neon
+```
+
+`.env.local` holds two connection strings: the API uses the pooled `DATABASE_URL`, and migrations use the direct `DATABASE_URL_UNPOOLED`. `neon.ts` declares which Neon services the project uses, and `neon deploy` applies it.
+
+If the linked branch is `production`, these commands work on live data. Never copy its URL into `apps/api/.env`: the tests and the seed script empty that database.
+
 ## Testing
 
 ```sh

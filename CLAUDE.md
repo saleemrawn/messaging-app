@@ -15,7 +15,9 @@ Run from the repo root:
 
 ```sh
 npm run dev:api          # API dev server (watch mode), port from PORT in apps/api/.env
+npm run dev:api:neon     # same, against the Neon branch in the root .env.local (may be production)
 npm run dev:web          # Vite dev server
+npm run build            # builds the web app (the API has no build step)
 npm run test:api         # API test suite (vitest, run once)
 npm run test:web         # web test suite (vitest + jsdom + RTL + MSW)
 npm run seed -w apps/api # wipe the DB in DATABASE_URL and seed dev data (21 users, a conversation per pair)
@@ -36,6 +38,8 @@ Prisma: the config file is `apps/api/prisma7.config.ts`, which is not the defaul
 npx prisma generate --config prisma7.config.ts          # client output: apps/api/generated/prisma (gitignored)
 npx prisma migrate dev --config prisma7.config.ts --name <name>
 ```
+
+Neon: `neon env pull` writes `DATABASE_URL` (pooled, used by the app) and `DATABASE_URL_UNPOOLED` (direct, preferred by `prisma7.config.ts` for migrations) to the root `.env.local`. Only `dev:api:neon` and `npm run db:deploy:neon -w apps/api` load that file. Never put a Neon production URL in `apps/api/.env`: the tests and the seed TRUNCATE that database.
 
 Import the generated client from `generated/prisma/client.ts`, not from `@prisma/client`.
 
