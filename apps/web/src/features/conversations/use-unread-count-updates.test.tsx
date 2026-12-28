@@ -51,6 +51,14 @@ async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, SETTLE_MS)));
 }
 
+// The heading can appear just before the router is idle, and a check that runs
+// while it is still busy is skipped, so let it settle first.
+async function renderContactsPage() {
+  renderRoute("/contacts");
+  await screen.findByRole("heading", { level: 1, name: "Contacts" });
+  await settle();
+}
+
 function advanceToNextCheck() {
   act(() => {
     vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS);
@@ -72,8 +80,7 @@ describe("nav unread total updates", () => {
 
   test("shows new unread messages on another page after the interval", async () => {
     const api = mockApi();
-    renderRoute("/contacts");
-    await screen.findByRole("heading", { level: 1, name: "Contacts" });
+    await renderContactsPage();
     expect(
       within(getMessagesNavLink()).queryByText(/unread/i),
     ).not.toBeInTheDocument();
@@ -88,8 +95,7 @@ describe("nav unread total updates", () => {
 
   test("doesn't reload the page when the count is unchanged", async () => {
     const api = mockApi();
-    renderRoute("/contacts");
-    await screen.findByRole("heading", { level: 1, name: "Contacts" });
+    await renderContactsPage();
     const meRequestsBefore = api.requests.me;
 
     advanceToNextCheck();
@@ -101,8 +107,7 @@ describe("nav unread total updates", () => {
 
   test("keeps the page and the shown count when a check fails", async () => {
     mockApi();
-    renderRoute("/contacts");
-    await screen.findByRole("heading", { level: 1, name: "Contacts" });
+    await renderContactsPage();
     server.use(
       http.get(`${API_URL}/conversations/unread-count`, () =>
         HttpResponse.json({ success: false }, { status: 500 }),

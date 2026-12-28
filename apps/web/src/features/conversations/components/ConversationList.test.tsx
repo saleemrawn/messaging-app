@@ -126,6 +126,9 @@ function mockApi({
           })
         : HttpResponse.json({ success: false }, { status: 404 });
     }),
+    http.get(`${API_URL}/contacts`, () =>
+      HttpResponse.json({ success: true, data: [] }),
+    ),
     http.post(`${API_URL}/conversations/:id/messages/receipts`, () =>
       HttpResponse.json({ success: true, data: [] }, { status: 201 }),
     ),

@@ -1,5 +1,6 @@
 import type { AxiosRequestConfig, AxiosResponse } from "axios";
 import { axios } from "./axios.ts";
+import { retryWhileWaking } from "./wake-retry.ts";
 
 type ApiResponse<TData> = Promise<AxiosResponse<TData>>;
 
@@ -7,7 +8,8 @@ const api = {
   get: <TData = unknown>(
     endpoint: string,
     config?: AxiosRequestConfig,
-  ): ApiResponse<TData> => axios.get<TData>(endpoint, config),
+  ): ApiResponse<TData> =>
+    retryWhileWaking(() => axios.get<TData>(endpoint, config)),
 
   post: <TData = unknown, TBody = unknown>(
     endpoint: string,
