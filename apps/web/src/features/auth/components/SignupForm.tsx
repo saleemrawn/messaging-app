@@ -44,7 +44,9 @@ function SignupForm({ onSuccess }: Props) {
       className="flex flex-col gap-4"
       onSubmit={(event) => void handleSubmit(event)}
     >
-      <h1 className="font-serif text-[30px] text-ink">Create an account</h1>
+      <h1 className="font-serif text-[22px] text-ink sm:text-[30px]">
+        Create an account
+      </h1>
       <FormError message={error.message} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField

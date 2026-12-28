@@ -37,7 +37,7 @@ function LoginForm() {
       className="flex flex-col gap-4"
       onSubmit={(event) => void handleSubmit(event)}
     >
-      <h1 className="font-serif text-[30px] text-ink">Log in</h1>
+      <h1 className="font-serif text-[22px] text-ink sm:text-[30px]">Log in</h1>
       <FormError message={error.message} />
       <FormField
         label="Username"
