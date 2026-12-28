@@ -1,0 +1,57 @@
+# Render Blueprint for the API. The web app is deployed to Cloudflare Pages.
+# See "Deployment" in README.md.
+services:
+  - type: web
+    name: messgr-api
+    runtime: node
+    plan: free
+    # The Neon database is in AWS London (eu-west-2)
+    region: frankfurt
+    domains:
+      - messgr-api.saleemrawn.com
+    buildFilter:
+      paths:
+        - apps/api/**
+        - package.json
+        - package-lock.json
+        - .node-version
+      ignoredPaths:
+        - apps/api/tests/**
+    # Dev dependencies are needed for the Prisma CLI. The free plan has no
+    # pre-deploy step, so migrations are applied here.
+    buildCommand: npm ci --include=dev --workspace=apps/api && npm run db:deploy --workspace=apps/api
+    startCommand: npm run start --workspace=apps/api
+    envVars:
+      # Makes the login cookie HTTPS-only
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # The web app's exact origin, with no trailing slash
+      - key: CLIENT_ORIGIN
+        value: https://messgr.saleemrawn.com
+      # Proxies in front of the app, so rate limits apply per visitor
+      - key: TRUST_PROXY
+        value: "2"
+      # Images are kept in Supabase Storage: the free plan's disk is wiped on
+      # every restart
+      - key: STORAGE_DRIVER
+        value: s3
+      - key: S3_REGION
+        value: eu-central-1
+      - key: S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: S3_BUCKET
+        value: messgr-public
+      - key: S3_PRIVATE_BUCKET
+        value: messgr-private
+      - key: S3_ENDPOINT
+        sync: false
+      - key: STORAGE_PUBLIC_URL
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
