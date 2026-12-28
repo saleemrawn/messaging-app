@@ -49,6 +49,7 @@ function MessagesPage() {
       key={conversation.id}
       conversation={conversation}
       currentUserId={currentUser.id}
+      isDemo={currentUser.isDemo}
       contactIds={contactIds}
       nextConversationId={getNextConversationId(conversations, conversation.id)}
     />

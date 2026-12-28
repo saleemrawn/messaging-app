@@ -16,6 +16,8 @@ const MAX_MESSAGE_LENGTH = 5000;
 interface MessageComposerProps {
   attachments: ImageAttachments;
   sender: MessageSender;
+  // Hides the image button and says that messages are shared.
+  isDemo?: boolean;
   // Focus the message box on mount, e.g. for a conversation just started.
   shouldAutoFocus?: boolean;
 }
@@ -25,6 +27,7 @@ interface MessageComposerProps {
 function MessageComposer({
   attachments,
   sender,
+  isDemo = false,
   shouldAutoFocus = false,
 }: MessageComposerProps) {
   const { isSending, progress, error: sendError, send } = sender;
@@ -91,10 +94,12 @@ function MessageComposer({
           onRemove={handleRemove}
         />
         <div className="flex items-end gap-2">
-          <AttachImagesButton
-            isDisabled={isSending}
-            onFiles={attachments.add}
-          />
+          {!isDemo && (
+            <AttachImagesButton
+              isDisabled={isSending}
+              onFiles={attachments.add}
+            />
+          )}
           <textarea
             ref={textareaRef}
             name="content"
@@ -119,7 +124,9 @@ function MessageComposer({
         </div>
       </div>
       <p id={hintId} className="px-1 text-xs text-muted">
-        Enter to send · Shift + Enter for a new line
+        {isDemo
+          ? "This demo is shared, so other visitors can read what you send."
+          : "Enter to send · Shift + Enter for a new line"}
       </p>
     </form>
   );

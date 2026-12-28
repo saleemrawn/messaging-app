@@ -10,6 +10,8 @@ import MessageList from "./MessageList.tsx";
 interface ConversationViewerProps {
   conversation: ConversationDetail;
   currentUserId: number;
+  // The shared demo account can only send text.
+  isDemo?: boolean;
   // Account ids of the caller's contacts.
   contactIds: number[];
   // Shown after this conversation is archived; null when it's the only one.
@@ -22,6 +24,7 @@ interface ConversationViewerProps {
 function ConversationViewer({
   conversation,
   currentUserId,
+  isDemo = false,
   contactIds,
   nextConversationId,
 }: ConversationViewerProps) {
@@ -30,7 +33,7 @@ function ConversationViewer({
   const sender = useSendMessage(conversation.id);
   const { isDragging, dropHandlers } = useFileDrop({
     onFiles: attachments.add,
-    isDisabled: sender.isSending,
+    isDisabled: sender.isSending || isDemo,
   });
 
   return (
@@ -49,6 +52,7 @@ function ConversationViewer({
       <MessageComposer
         attachments={attachments}
         sender={sender}
+        isDemo={isDemo}
         shouldAutoFocus={conversation.messages.length === 0}
       />
       {isDragging && (

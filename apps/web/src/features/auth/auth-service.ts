@@ -32,6 +32,11 @@ async function login(credentials: LoginCredentials): Promise<void> {
   );
 }
 
+// Signs in to the shared demo account, which needs no password.
+async function loginToDemo(): Promise<void> {
+  await api.post<ApiResponse<never>>("/auth/demo");
+}
+
 // The token cookie is httpOnly, so only the API can clear it.
 async function logout(): Promise<void> {
   await api.post<ApiResponse<never>>("/auth/logout");
@@ -41,4 +46,4 @@ async function signup(details: SignupDetails): Promise<void> {
   await api.post<ApiResponse<User>, SignupDetails>("/users", details);
 }
 
-export { getCurrentUser, login, logout, signup };
+export { getCurrentUser, login, loginToDemo, logout, signup };

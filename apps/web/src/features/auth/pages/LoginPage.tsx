@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation } from "react-router";
 import SignupForm from "../components/SignupForm.tsx";
 import LoginForm from "../components/LoginForm.tsx";
+import DemoLogin from "../components/DemoLogin.tsx";
 import type { AuthMode, LoginPageState } from "../types.ts";
 import PageTitle, { APP_NAME } from "../../../shared/components/PageTitle.tsx";
 
@@ -30,7 +31,7 @@ function LoginPage() {
   const isSignup = mode === "signup";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-sidebar px-4">
+    <main className="flex min-h-screen items-center justify-center bg-sidebar px-4 py-6">
       <PageTitle name={isSignup ? "Sign up" : "Login"} />
       <div className="flex w-full max-w-md flex-col items-center gap-6">
         <p className="font-serif text-[30px] text-ink">{APP_NAME}</p>
@@ -62,6 +63,7 @@ function LoginPage() {
             </button>
           </p>
         </div>
+        <DemoLogin />
       </div>
     </main>
   );

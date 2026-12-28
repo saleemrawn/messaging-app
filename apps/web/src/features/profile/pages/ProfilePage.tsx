@@ -20,7 +20,7 @@ function ProfilePage() {
       className="relative flex h-full w-full flex-col items-center gap-2 overflow-y-auto border-line bg-panel px-6 py-12 text-center xl:max-w-2xl xl:border-r"
     >
       <PageTitle name="Profile" />
-      {!isEditing && (
+      {!isEditing && !user.isDemo && (
         <button
           type="button"
           aria-label="Edit profile"
@@ -54,6 +54,12 @@ function ProfilePage() {
             {formatFullName(user)}
           </h1>
           <p className="text-base break-all text-muted">{user.email}</p>
+          {user.isDemo && (
+            <p className="mt-4 text-sm text-muted">
+              Everyone shares this demo account, so its profile can&apos;t be
+              changed.
+            </p>
+          )}
         </>
       )}
     </section>

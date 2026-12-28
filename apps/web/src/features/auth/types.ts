@@ -6,6 +6,9 @@ interface User {
   email: string;
   // Relative to the API base; null shows initials.
   avatarUrl: string | null;
+  // The shared demo account, which can't change its profile or send images.
+  // Only sent for the current user.
+  isDemo?: boolean;
 }
 
 interface LoginCredentials {
