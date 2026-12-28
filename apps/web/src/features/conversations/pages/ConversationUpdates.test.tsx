@@ -8,6 +8,7 @@ import {
   server,
   unreadCountHandler,
 } from "../../../test/server.ts";
+import { fakeIntervals, waitForInterval } from "../../../test/fake-interval.ts";
 import { renderRoute } from "../../../test/render-route.tsx";
 import { findToast } from "../../../test/toasts.ts";
 import { setViewport } from "../../../test/media-query.ts";
@@ -304,8 +305,7 @@ describe("Tap to refresh", () => {
 
 describe("automatic update check", () => {
   beforeEach(() => {
-    // Only the interval is faked, so MSW, user-event and waitFor keep real time.
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    fakeIntervals();
     // jsdom reports a hidden document by default.
     setDocumentHidden(false);
   });
@@ -315,6 +315,12 @@ describe("automatic update check", () => {
     vi.restoreAllMocks();
   });
 
+  async function openAishaConversation() {
+    renderRoute("/conversations/1");
+    await findViewerHeading("Aisha Khan");
+    await waitForInterval();
+  }
+
   function advanceToNextCheck() {
     act(() => {
       vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS);
@@ -323,8 +329,7 @@ describe("automatic update check", () => {
 
   test("picks up a new message after the interval", async () => {
     const api = mockApi();
-    renderRoute("/conversations/1");
-    await findViewerHeading("Aisha Khan");
+    await openAishaConversation();
 
     api.receiveMessage(1, "Are you there?");
     advanceToNextCheck();
@@ -337,8 +342,7 @@ describe("automatic update check", () => {
   test("keeps checking with a conversation open full screen on mobile", async () => {
     setViewport("mobile");
     const api = mockApi();
-    renderRoute("/conversations/1");
-    await findViewerHeading("Aisha Khan");
+    await openAishaConversation();
 
     api.receiveMessage(1, "Are you there?");
     advanceToNextCheck();
@@ -350,8 +354,7 @@ describe("automatic update check", () => {
 
   test("skips checks while the tab is hidden and checks when it is shown", async () => {
     const api = mockApi();
-    renderRoute("/conversations/1");
-    await findViewerHeading("Aisha Khan");
+    await openAishaConversation();
     const requestsBefore = api.listRequestCount();
     setDocumentHidden(true);
 
@@ -374,8 +377,7 @@ describe("automatic update check", () => {
 
   test("fails silently, keeping the page, when a check fails", async () => {
     mockApi();
-    renderRoute("/conversations/1");
-    await findViewerHeading("Aisha Khan");
+    await openAishaConversation();
     let markChecked: () => void = () => undefined;
     const checked = new Promise<void>((resolve) => {
       markChecked = resolve;
@@ -389,8 +391,8 @@ describe("automatic update check", () => {
 
     advanceToNextCheck();
 
-    // waitFor polls with setInterval, which is faked here, so wait for the
-    // request directly, then give the failure time to settle.
+    // A silent failure shows nothing to wait for, so wait for the request, then
+    // give the failure time to settle.
     await act(async () => {
       await checked;
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));

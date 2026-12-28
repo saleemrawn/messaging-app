@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { API_URL, server } from "../../test/server.ts";
+import { fakeIntervals, waitForInterval } from "../../test/fake-interval.ts";
 import { renderRoute } from "../../test/render-route.tsx";
 import { UPDATE_CHECK_INTERVAL_MS } from "./update-check-config.ts";
 
@@ -46,17 +47,15 @@ function getMessagesNavLink() {
   return within(nav).getByRole("link", { name: /^messages/i });
 }
 
-// waitFor polls with setInterval, which is faked here, so wait in real time.
+// For checks that should change nothing, which leaves nothing to wait for.
 async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, SETTLE_MS)));
 }
 
-// The heading can appear just before the router is idle, and a check that runs
-// while it is still busy is skipped, so let it settle first.
 async function renderContactsPage() {
   renderRoute("/contacts");
   await screen.findByRole("heading", { level: 1, name: "Contacts" });
-  await settle();
+  await waitForInterval();
 }
 
 function advanceToNextCheck() {
@@ -67,8 +66,7 @@ function advanceToNextCheck() {
 
 describe("nav unread total updates", () => {
   beforeEach(() => {
-    // Only the interval is faked, so MSW and RTL keep real time.
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    fakeIntervals();
     // jsdom reports a hidden document by default.
     vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   });
@@ -131,6 +129,7 @@ describe("nav unread total updates", () => {
     );
     renderRoute("/conversations");
     await screen.findByRole("heading", { level: 1, name: "Messages" });
+    await waitForInterval();
     const unreadRequestsBefore = api.requests.unreadCount;
 
     advanceToNextCheck();
