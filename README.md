@@ -111,3 +111,46 @@ To lint and build:
 npm run lint -w apps/web
 npm run build -w apps/web
 ```
+
+## Deployment
+
+The API runs on [Render](https://render.com), the database on [Neon](https://neon.com), images on [Supabase Storage](https://supabase.com/storage) and the web app on [Cloudflare Pages](https://pages.cloudflare.com). All four have a free plan. `.node-version` sets the Node.js version for both hosts.
+
+The login cookie is only sent when the web app and the API share a parent domain. `pages.dev` and `onrender.com` addresses won't work together, so give each a subdomain of one domain. This setup uses `messgr.saleemrawn.com` for the web app and `messgr-api.saleemrawn.com` for the API. To use others, change `domains` and `CLIENT_ORIGIN` in `render.yaml`.
+
+### 1. Database (Neon)
+
+Create a project in AWS London (`eu-west-2`). The API runs in Frankfurt (`region` in `render.yaml`). Copy the **direct** connection string (turn connection pooling off), because Prisma migrations can't run through the pooler.
+
+### 2. Images (Supabase Storage)
+
+Create the public and private buckets described in [Storing images in S3](#storing-images-in-s3). If their names or region differ from the ones in `render.yaml`, change them there.
+
+A free Supabase project pauses after about a week of low activity, and images don't load until you restore it from the dashboard.
+
+### 3. API (Render)
+
+Create a Blueprint from this repository. It reads `render.yaml`, generates `JWT_SECRET` and asks for:
+
+- `DATABASE_URL`: the Neon connection string.
+- `S3_ENDPOINT`, `STORAGE_PUBLIC_URL`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`: see [Storing images in S3](#storing-images-in-s3).
+
+Then add the DNS record Render shows for the API's domain. Every deploy applies new migrations. The seed script refuses to run in production, so the site starts with no accounts.
+
+`TRUST_PROXY` is the number of proxies in front of the API. It lets the rate limits see each visitor's own address. If it is too low, visitors share a limit. If it is too high, a visitor can dodge the limits by faking `X-Forwarded-For`.
+
+### 4. Web app (Cloudflare Pages)
+
+Create a Pages project from this repository, then add the web app's domain under Custom domains:
+
+| Setting | Value |
+| --- | --- |
+| Framework preset | None |
+| Build command | `npm run build -w apps/web` |
+| Build output directory | `apps/web/dist` |
+| Root directory | leave empty |
+| Environment variable | `VITE_API_URL` = `https://messgr-api.saleemrawn.com/api` |
+
+`VITE_API_URL` is built into the app, so redeploy after changing it. Logging in only works on the custom domain: the API's CORS rule blocks `pages.dev` addresses, including preview deployments.
+
+The free API sleeps after 15 minutes without traffic and takes about a minute to wake up. Meanwhile, the web app retries its GET requests and tells the visitor why they are waiting.
