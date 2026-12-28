@@ -15,8 +15,10 @@
   "main": "app.ts",
   "scripts": {
     "dev": "node --watch ./src/server.ts",
+    "dev:neon": "node --env-file=../../.env.local --watch ./src/server.ts",
     "start": "node ./src/server.ts",
     "db:deploy": "prisma generate --config prisma7.config.ts && prisma migrate deploy --config prisma7.config.ts",
+    "db:deploy:neon": "node --env-file=../../.env.local ../../node_modules/prisma/build/index.js migrate deploy --config prisma7.config.ts",
     "seed": "node prisma/populate.ts",
     "test": "vitest --run --no-file-parallelism --no-isolate"
   },

@@ -5,9 +5,15 @@
     "apps/*"
   ],
   "scripts": {
+    "build": "npm run build --workspace=apps/web",
     "dev:api": "npm run dev --workspace=apps/api",
+    "dev:api:neon": "npm run dev:neon --workspace=apps/api",
     "test:api": "npm run test --workspace=apps/api",
     "dev:web": "npm run dev --workspace=apps/web",
     "test:web": "npm run test --workspace=apps/web"
+  },
+  "dependencies": {
+    "@neon/config": "^1.20.0",
+    "@neon/env": "^2.2.1"
   }
 }

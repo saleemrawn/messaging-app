@@ -38,3 +38,4 @@ apps/api/assets/message-images/
 
 # Vitest reports and artifacts
 .vitest/
+.neon
